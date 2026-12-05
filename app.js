@@ -642,6 +642,190 @@
 
     const fadeOutPrevious = () => {
       for (const old of previous) {
+        // ensure it starts from visible, then fades to opacity 0
+        old.classList.add('show');
+        void old.offsetWidth;
+        old.classList.remove('show');
+        old.querySelectorAll('video').forEach(v => { try { v.pause(); } catch {} });
+        setTimeout(() => old.remove(), 1600);
+      }
+    };
+
+    if (items.length === 0) {
+      fadeOutPrevious();
+      const empty = document.createElement('div');
+      empty.className = 'media-frame show';
+      empty.style.display = 'grid';
+      empty.style.placeItems = 'center';
+      empty.style.color = 'rgba(255,244,230,0.75)';
+      empty.style.fontSize = '18px';
+      empty.textContent = 'Нет фото для этого дня';
+      overlaySlide.appendChild(empty);
+      return;
+    }
+    if (state.slideIndex >= items.length) state.slideIndex = 0;
+    if (state.slideIndex < 0) state.slideIndex = items.length - 1;
+    const item = items[state.slideIndex];
+
+    const frame = document.createElement('div');
+    frame.className = 'media-frame'; // starts at opacity:0 (CSS)
+
+    const reveal = () => {
+      if (!frame.isConnected) return;
+      // Commit opacity:0, then transition to opacity:1.
+      void frame.offsetWidth;
+      frame.classList.add('show');
+      // Fade the previous out at the same time (true crossfade).
+      fadeOutPrevious();
+    };
+
+    if (item.kind === 'image') {
+      // Preload so the swap never reveals a half-loaded image.
+      const pre = new Image();
+      pre.decoding = 'async';
+      pre.src = item.url;
+
+      const bg = document.createElement('img');
+      bg.className = 'media-backdrop';
+      bg.src = item.url;
+      bg.alt = '';
+      bg.decoding = 'async';
+      const img = document.createElement('img');
+      img.className = 'media-main';
+      img.src = item.url;
+      img.alt = '';
+      img.decoding = 'async';
+      frame.appendChild(bg);
+      frame.appendChild(img);
+      overlaySlide.appendChild(frame);
+
+      const ready = (pre.decode ? pre.decode().catch(() => {}) : new Promise(res => {
+        if (pre.complete) return res();
+        pre.onload = () => res();
+        pre.onerror = () => res();
+      }));
+      Promise.race([ready, new Promise(r => setTimeout(r, 800))]).then(() => {
+        // small delay so the eye can register the crossfade (not an instant swap)
+        setTimeout(reveal, 30);
+      });
+
+      // auto-advance photos
+      if (items.length > 1) {
+        state.slideTimer = setTimeout(() => {
+          state.slideIndex = (state.slideIndex + 1) % items.length;
+          renderSlide();
+        }, CONFIG.photoIntervalMs);
+      }
+    } else {
+      // Video: muted + autoplay. On end advance (or loop for single).
+      const bg = document.createElement('video');
+      bg.className = 'media-backdrop';
+      bg.src = item.url;
+      bg.muted = true;
+      bg.playsInline = true;
+      bg.preload = 'metadata';
+      bg.autoplay = true;
+      bg.loop = items.length <= 1;
+      const vid = document.createElement('video');
+      vid.className = 'media-main';
+      vid.src = item.url;
+      vid.muted = true;
+      vid.defaultMuted = true;
+      vid.playsInline = true;
+      vid.autoplay = true;
+      vid.preload = 'metadata';
+      vid.controls = false;
+      vid.loop = items.length <= 1; // single video loops like Swift
+
+      vid.addEventListener('ended', () => {
+        if (items.length > 1) {
+          state.slideIndex = (state.slideIndex + 1) % items.length;
+          renderSlide();
+        }
+      });
+      const tryPlay = () => { vid.play().catch(()=>{}); bg.play().catch(()=>{}); };
+      vid.addEventListener('loadeddata', tryPlay, { once: true });
+
+      frame.appendChild(bg);
+      frame.appendChild(vid);
+      overlaySlide.appendChild(frame);
+
+      let revealed = false;
+      const revealOnce = () => { if (revealed) return; revealed = true; reveal(); };
+      vid.addEventListener('loadeddata', revealOnce, { once: true });
+      setTimeout(revealOnce, 250);
+
+      vid.play().catch(() => {});
+      bg.play().catch(() => {});
+    }
+
+    // dots
+    if (items.length > 1) {
+      items.forEach((_, i) => {
+        const dot = document.createElement('button');
+        dot.className = 'dot' + (i === state.slideIndex ? ' active' : '');
+        dot.type = 'button';
+        dot.setAttribute('aria-label', `Слайд ${i+1}`);
+        dot.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (i === state.slideIndex) return;
+          state.slideIndex = i;
+          renderSlide();
+        });
+        overlayDots.appendChild(dot);
+      });
+    }
+  }
+
+  function openOrnament(o) {
+    state.selected = { type: 'ornament', item: o };
+    state.slideIndex = 0;
+    overlayCaption.innerHTML = `<span class="festive">${escapeHtml(o.caption || '')}</span>`;
+    overlay.classList.add('show');
+    overlay.setAttribute('aria-hidden', 'false');
+    renderSlide();
+    playEffectForOrnament(o.mediaDay);
+  }
+
+  function closeOrnament() {
+    if (!overlay.classList.contains('show')) return;
+    overlay.classList.remove('show');
+    overlay.setAttribute('aria-hidden', 'true');
+    clearSlideMedia();
+    state.selected = null;
+    stopEffectAndResumeBg();
+  }
+
+  function openGift() {
+    state.selected = { type: 'gift' };
+    giftCaption.textContent = state.captions['gift'] || '';
+    giftOverlay.classList.add('show');
+    giftOverlay.setAttribute('aria-hidden', 'false');
+    playGiftMusic();
+  }
+
+  function closeGift() {
+    if (!giftOverlay.classList.contains('show')) return;
+    giftOverlay.classList.remove('show');
+    giftOverlay.setAttribute('aria-hidden', 'true');
+    state.selected = null;
+    stopEffectAndResumeBg();
+  }
+
+  function currentMediaItems() {
+    if (!state.selected || state.selected.type !== 'ornament') return [];
+    return state.mediaByDay[state.selected.item.mediaDay] || [];
+  }
+
+  function renderSlide() {
+    stopSlideTimer();
+    overlayDots.innerHTML = '';
+    const items = currentMediaItems();
+    const previous = Array.from(overlaySlide.querySelectorAll('.media-frame'));
+
+    const fadeOutPrevious = () => {
+      for (const old of previous) {
         // start fully visible, then fade to 0 (simultaneously with new fade-in)
         old.classList.remove('fade-enter', 'fade-show');
         old.classList.add('fade-leave');
@@ -651,7 +835,7 @@
         old.classList.add('fade-hide');
         old.style.opacity = ''; // let CSS transition drive to 0
         old.querySelectorAll('video').forEach(v => { try { v.pause(); } catch {} });
-        setTimeout(() => old.remove(), 750);
+        setTimeout(() => old.remove(), 1400);
       }
     };
 

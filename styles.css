@@ -338,22 +338,12 @@ img { display: block; }
   position: absolute; inset: 0;
   overflow: hidden;
   background: transparent;
-  opacity: 1;
-  transition: opacity .65s ease;
+  opacity: 0;
+  transition: opacity 1.4s ease-in-out;
   will-change: opacity;
 }
-.media-frame.fade-enter {
-  opacity: 0;
-}
-.media-frame.fade-enter.fade-show {
+.media-frame.show {
   opacity: 1;
-}
-.media-frame.fade-leave {
-  opacity: 1;
-  pointer-events: none;
-}
-.media-frame.fade-leave.fade-hide {
-  opacity: 0;
 }
 .media-backdrop {
   position: absolute; inset: -10%;

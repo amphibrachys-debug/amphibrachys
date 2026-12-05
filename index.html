@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#16331c">
+  <title>Love Advent Tree</title>
+  <link rel="apple-touch-icon" href="assets/icon.png">
+  <link rel="icon" href="assets/icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Nunito:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=18">
+</head>
+<body>
+  <div id="app">
+    <div class="bg"></div>
+    <div class="bg-vignette"></div>
+    <canvas id="snow" class="snow"></canvas>
+
+    <button id="musicBtn" class="music-btn" aria-label="Выключить музыку" aria-pressed="true" title="Музыка">
+      <svg id="musicIcon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M11 5 6 9H2v6h4l5 4V5z"></path>
+        <path d="M15 9a4 4 0 0 1 0 6"></path>
+        <path d="M18.5 5.5a8 8 0 0 1 0 13"></path>
+      </svg>
+    </button>
+
+    <main class="scene">
+      <header class="header">
+        <h1>Нарядим нашу ёлочку вместе? <span class="spark">✨</span></h1>
+      </header>
+
+      <section class="main-stage">
+        <section class="tree-area" id="treeArea">
+          <div class="tree-glow"></div>
+          <img id="treeImg" class="tree-img" src="assets/tree.png" alt="Новогодняя ёлка">
+          <div id="treeLights" class="tree-lights" aria-hidden="true"></div>
+          <div id="placedLayer" class="placed-layer"></div>
+        </section>
+
+        <aside class="pile-panel" aria-label="Кучка украшений">
+          <div id="pile" class="pile"></div>
+        </aside>
+      </section>
+
+      <div class="gift-wrap">
+        <button id="giftBtn" class="gift-btn" aria-label="Подарок">
+          <img src="assets/gift.png" alt="Подарок" class="gift-img">
+        </button>
+        <div id="lockedGift" class="locked-gift" role="status" aria-live="polite">
+          <div class="locked-gift-inner">
+            <div class="locked-gift-icon">🎄</div>
+            <div id="lockedGiftText" class="locked-gift-text">Еще рано</div>
+            <button id="lockedGiftOk" class="locked-gift-ok" type="button">OK</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <div id="hint" class="hint" role="status" aria-live="polite"></div>
+
+    <div id="overlay" class="overlay" aria-hidden="true">
+      <div class="overlay-backdrop" id="overlayBackdrop"></div>
+      <div class="overlay-card" id="overlayCard" role="dialog" aria-modal="true" aria-label="Воспоминание">
+        <button id="overlayClose" class="overlay-close" aria-label="Закрыть" type="button">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+        <div id="overlayMedia" class="overlay-media">
+          <div id="overlaySlide" class="overlay-slide"></div>
+          <div id="overlayDots" class="overlay-dots"></div>
+        </div>
+        <div id="overlayCaption" class="overlay-caption"></div>
+      </div>
+    </div>
+
+    <div id="giftOverlay" class="overlay" aria-hidden="true">
+      <div class="overlay-backdrop" id="giftBackdrop"></div>
+      <div class="gift-card" role="dialog" aria-modal="true" aria-label="Подарок">
+        <button id="giftClose" class="overlay-close" aria-label="Закрыть" type="button">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+        <div id="giftCaption" class="gift-caption"></div>
+      </div>
+    </div>
+  </div>
+  <script src="app.js?v=18"></script>
+</body>
+</html>

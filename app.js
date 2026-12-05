@@ -1062,6 +1062,12 @@
 
   // ===== Init =====
   function initTelegramMiniApp() {
+    // Prevent page/sheet pull in Telegram WebView (the "whole app moves down" issue).
+    document.addEventListener('touchmove', (e) => {
+      // allow nothing to scroll; the UI is fixed/canvas-based
+      e.preventDefault();
+    }, { passive: false });
+
     // Load Telegram WebApp SDK only when inside Telegram (safe no-op in browsers).
     const inTelegram = /Telegram/i.test(navigator.userAgent || '');
     if (!inTelegram && !(window.Telegram && window.Telegram.WebApp)) return;

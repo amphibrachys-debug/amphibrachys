@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Nunito:wght@500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=35">
+  <link rel="stylesheet" href="styles.css?v=38">
 </head>
 <body>
   <div id="app">
@@ -27,6 +27,25 @@
         <path d="M18.5 5.5a8 8 0 0 1 0 13"></path>
       </svg>
     </button>
+
+    <div class="lights-panel" id="lightsPanel" aria-label="Настройки гирлянды">
+      <label class="lights-toggle" for="lightsToggle">
+        <input type="checkbox" id="lightsToggle" checked>
+        <span>Гирлянда</span>
+      </label>
+      <label class="lights-toggle" for="sparklesToggle">
+        <input type="checkbox" id="sparklesToggle" checked>
+        <span>Искорки</span>
+      </label>
+      <div class="lights-colors" id="lightsColors">
+        <button type="button" class="color-dot active" data-color="multi" title="Многоцветная" aria-label="Многоцветная"></button>
+        <button type="button" class="color-dot" data-color="warm" title="Тёплая" aria-label="Тёплая"></button>
+        <button type="button" class="color-dot" data-color="red" title="Красная" aria-label="Красная"></button>
+        <button type="button" class="color-dot" data-color="blue" title="Синяя" aria-label="Синяя"></button>
+        <button type="button" class="color-dot" data-color="green" title="Зелёная" aria-label="Зелёная"></button>
+        <button type="button" class="color-dot" data-color="pink" title="Розовая" aria-label="Розовая"></button>
+      </div>
+    </div>
 
     <main class="scene">
       <header class="header">
@@ -79,6 +98,6 @@
       </div>
     </div>
   </div>
-  <script src="app.js?v=35"></script>
+  <script src="app.js?v=38"></script>
 </body>
 </html>

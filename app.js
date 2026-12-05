@@ -18,6 +18,8 @@
     positions: 'loveadvent.positions.v1',
     placed: 'loveadvent.placed.v1',
     muted: 'loveadvent.muted.v1',
+    garland: 'loveadvent.garland.v1',
+    sparkles: 'loveadvent.sparkles.v1',
   };
 
   // ===== State =====
@@ -36,6 +38,8 @@
     effectPlaying: null, // HTMLAudioElement
     now: new Date(),
     draggingId: null,
+    garland: { enabled: true, color: 'multi' },
+    sparklesEnabled: true,
   };
 
   // ===== Elements =====
@@ -235,6 +239,16 @@
       }
     }
     state.muted = !!loadJSON(STORAGE_KEYS.muted, false);
+
+    const garland = loadJSON(STORAGE_KEYS.garland, null);
+    if (garland && typeof garland === 'object') {
+      state.garland.enabled = garland.enabled !== false;
+      if (typeof garland.color === 'string' && GARLAND_COLORS[garland.color]) {
+        state.garland.color = garland.color;
+      }
+    }
+    const sparkles = loadJSON(STORAGE_KEYS.sparkles, null);
+    if (typeof sparkles === 'boolean') state.sparklesEnabled = sparkles;
   }
 
   function savePositions() {
@@ -244,6 +258,8 @@
   }
   function savePlaced() { saveJSON(STORAGE_KEYS.placed, Array.from(state.placed)); }
   function saveMuted() { saveJSON(STORAGE_KEYS.muted, state.muted); }
+  function saveGarland() { saveJSON(STORAGE_KEYS.garland, state.garland); }
+  function saveSparkles() { saveJSON(STORAGE_KEYS.sparkles, state.sparklesEnabled); }
 
   // ===== Rendering =====
   function getTreeImageRect() {
@@ -915,9 +931,34 @@
   }
 
   // ===== Tree lights & snow =====
+  const GARLAND_COLORS = {
+    warm:  ['#FFD86A'],
+    red:   ['#FF5E6E'],
+    blue:  ['#6EC8FF'],
+    green: ['#66E3A0'],
+    pink:  ['#FF8FD1'],
+    multi: ['#FF5E6E', '#FFD86A', '#7DFFB2', '#6EC8FF', '#D6A3FF', '#FF9FD8', '#FFB86B'],
+  };
+
+  function bulbColor(mode, index) {
+    const palette = GARLAND_COLORS[mode] || GARLAND_COLORS.multi;
+    return palette[index % palette.length];
+  }
+
+  function hexToRgba(hex, alpha) {
+    const h = hex.replace('#', '');
+    const full = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
+    const n = parseInt(full, 16);
+    const r = (n >> 16) & 255;
+    const g = (n >> 8) & 255;
+    const b = n & 255;
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
   function renderLights() {
     const container = $('treeLights');
     container.innerHTML = '';
+
     // Mirror Swift GarlandLightsView layout (normalized to the visible tree image).
     const rows = [
       { y: 0.24, width: 0.20, count: 4 },
@@ -926,6 +967,37 @@
       { y: 0.64, width: 0.56, count: 7 },
       { y: 0.78, width: 0.62, count: 7 },
     ];
+
+    // Original sparkles, but scattered chaotically over the tree area (deterministic).
+    if (state.sparklesEnabled) {
+      const sparkleCount = 28;
+      for (let i = 0; i < sparkleCount; i++) {
+        // deterministic pseudo-random positions (stable across renders)
+        const rx = (Math.sin(i * 12.9898 + 1.3) * 43758.5453) % 1;
+        const ry = (Math.sin(i * 78.233 + 4.1) * 43758.5453) % 1;
+        const r1 = Math.abs(rx);
+        const r2 = Math.abs(ry);
+        // keep sparkles mostly within a tree-like silhouette (wider near bottom)
+        const y = 0.18 + r2 * 0.68; // 18%..86% of tree height
+        const halfWidth = 0.10 + (y - 0.16) * 0.42; // narrow top, wider bottom
+        const x = 0.5 + (r1 - 0.5) * 2 * halfWidth;
+
+        const el = document.createElement('div');
+        el.className = 'sparkle';
+        el.textContent = '✨';
+        el.style.left = (x * 100) + '%';
+        el.style.top = (y * 100) + '%';
+        el.style.animationDelay = ((i * 0.17) % 1.8).toFixed(2) + 's';
+        el.style.opacity = (0.35 + (i % 5) * 0.12).toFixed(2);
+        const size = 7 + (i % 4) * 2;
+        el.style.fontSize = size + 'px';
+        container.appendChild(el);
+      }
+    }
+
+    // Color garland bulbs (toggleable)
+    if (!state.garland.enabled) return;
+
     let id = 0;
     for (const row of rows) {
       for (let i = 0; i < row.count; i++) {
@@ -933,16 +1005,38 @@
         const x = 0.5 - row.width / 2 + t * row.width;
         const arc = Math.sin(t * Math.PI) * 0.015;
         const y = row.y + arc;
+        const color = bulbColor(state.garland.color, id);
+
         const el = document.createElement('div');
         el.className = 'light';
-        el.textContent = '✨';
         el.style.left = (x * 100) + '%';
         el.style.top = (y * 100) + '%';
+        el.style.setProperty('--bulb', color);
+        el.style.setProperty('--bulb-glow', hexToRgba(color, 0.9));
+        el.style.setProperty('--bulb-glow2', hexToRgba(color, 0.35));
         el.style.animationDelay = (((id * 37) % 20) * 0.07).toFixed(2) + 's';
-        el.style.opacity = (0.45 + (id % 4) * 0.12).toFixed(2);
+        // slight natural variation
+        const dur = 1.15 + ((id * 13) % 7) * 0.12;
+        el.style.animationDuration = dur.toFixed(2) + 's';
         container.appendChild(el);
         id++;
       }
+    }
+  }
+
+  function syncGarlandControls() {
+    const toggle = $('lightsToggle');
+    const sparklesToggle = $('sparklesToggle');
+    const colors = $('lightsColors');
+    if (toggle) toggle.checked = !!state.garland.enabled;
+    if (sparklesToggle) sparklesToggle.checked = !!state.sparklesEnabled;
+    if (colors) {
+      colors.classList.toggle('disabled', !state.garland.enabled);
+      colors.querySelectorAll('.color-dot').forEach(btn => {
+        const active = btn.dataset.color === state.garland.color;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
     }
   }
 
@@ -1013,6 +1107,40 @@
   // ===== Events =====
   function wireEvents() {
     musicBtn.addEventListener('click', (e) => { e.preventDefault(); unlockAudio(); toggleMusic(); });
+
+    const lightsToggle = $('lightsToggle');
+    const sparklesToggle = $('sparklesToggle');
+    const lightsColors = $('lightsColors');
+    if (lightsToggle) {
+      lightsToggle.addEventListener('change', () => {
+        state.garland.enabled = !!lightsToggle.checked;
+        saveGarland();
+        syncGarlandControls();
+        renderLights();
+      });
+    }
+    if (sparklesToggle) {
+      sparklesToggle.addEventListener('change', () => {
+        state.sparklesEnabled = !!sparklesToggle.checked;
+        saveSparkles();
+        syncGarlandControls();
+        renderLights();
+      });
+    }
+    if (lightsColors) {
+      lightsColors.addEventListener('click', (e) => {
+        const btn = e.target.closest('.color-dot');
+        if (!btn) return;
+        const color = btn.dataset.color;
+        if (!color || !GARLAND_COLORS[color]) return;
+        state.garland.color = color;
+        // choosing a color turns garland on
+        state.garland.enabled = true;
+        saveGarland();
+        syncGarlandControls();
+        renderLights();
+      });
+    }
     // unlock audio on first gesture anywhere
     const unlock = () => { unlockAudio(); };
     window.addEventListener('pointerdown', unlock, { passive: true });
@@ -1151,6 +1279,7 @@
     }
 
     renderLights();
+    syncGarlandControls();
     wireEvents();
     renderAll();
     syncGiftLock();

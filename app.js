@@ -44,9 +44,6 @@
   const placedLayer = $('placedLayer');
   const pile = $('pile');
   const giftBtn = $('giftBtn');
-  const lockedGift = $('lockedGift');
-  const lockedGiftText = $('lockedGiftText');
-  const lockedGiftOk = $('lockedGiftOk');
   const hint = $('hint');
   const overlay = $('overlay');
   const overlayBackdrop = $('overlayBackdrop');
@@ -450,11 +447,7 @@
   }
 
   function handleGiftTap() {
-    if (state.now < giftsRevealDate()) {
-      lockedGiftText.textContent = state.captions['giftLockedMessage'] || state.captions['giftLockedTitle'] || 'Еще рано';
-      lockedGift.classList.add('show');
-      return;
-    }
+    if (state.now < giftsRevealDate()) return; // lock icon is already shown
     openGift();
   }
 
@@ -591,6 +584,168 @@
     overlaySlide.querySelectorAll('video').forEach(v => { try { v.pause(); } catch {} });
     overlaySlide.innerHTML = '';
     overlayDots.innerHTML = '';
+  }
+
+  function openOrnament(o) {
+    state.selected = { type: 'ornament', item: o };
+    state.slideIndex = 0;
+    overlayCaption.innerHTML = `<span class="festive">${escapeHtml(o.caption || '')}</span>`;
+    overlay.classList.add('show');
+    overlay.setAttribute('aria-hidden', 'false');
+    renderSlide();
+    playEffectForOrnament(o.mediaDay);
+  }
+
+  function closeOrnament() {
+    if (!overlay.classList.contains('show')) return;
+    overlay.classList.remove('show');
+    overlay.setAttribute('aria-hidden', 'true');
+    clearSlideMedia();
+    state.selected = null;
+    stopEffectAndResumeBg();
+  }
+
+  function openGift() {
+    state.selected = { type: 'gift' };
+    giftCaption.textContent = state.captions['gift'] || '';
+    giftOverlay.classList.add('show');
+    giftOverlay.setAttribute('aria-hidden', 'false');
+    playGiftMusic();
+  }
+
+  function closeGift() {
+    if (!giftOverlay.classList.contains('show')) return;
+    giftOverlay.classList.remove('show');
+    giftOverlay.setAttribute('aria-hidden', 'true');
+    state.selected = null;
+    stopEffectAndResumeBg();
+  }
+
+  function currentMediaItems() {
+    if (!state.selected || state.selected.type !== 'ornament') return [];
+    return state.mediaByDay[state.selected.item.mediaDay] || [];
+  }
+
+  function renderSlide() {
+    stopSlideTimer();
+    overlayDots.innerHTML = '';
+    const items = currentMediaItems();
+    const previous = Array.from(overlaySlide.querySelectorAll('.media-frame'));
+
+    const fadeOutPrevious = () => {
+      for (const old of previous) {
+        old.classList.add('leaving');
+        old.querySelectorAll('video').forEach(v => { try { v.pause(); } catch {} });
+        setTimeout(() => old.remove(), 450);
+      }
+    };
+
+    if (items.length === 0) {
+      fadeOutPrevious();
+      const empty = document.createElement('div');
+      empty.className = 'media-frame entering';
+      empty.style.display = 'grid';
+      empty.style.placeItems = 'center';
+      empty.style.color = 'rgba(255,244,230,0.75)';
+      empty.style.fontSize = '18px';
+      empty.textContent = 'Нет фото для этого дня';
+      overlaySlide.appendChild(empty);
+      requestAnimationFrame(() => empty.classList.add('visible'));
+      return;
+    }
+    if (state.slideIndex >= items.length) state.slideIndex = 0;
+    if (state.slideIndex < 0) state.slideIndex = items.length - 1;
+    const item = items[state.slideIndex];
+
+    const frame = document.createElement('div');
+    frame.className = 'media-frame' + (previous.length ? ' entering' : '');
+
+    if (item.kind === 'image') {
+      const bg = document.createElement('img');
+      bg.className = 'media-backdrop';
+      bg.src = item.url;
+      bg.alt = '';
+      bg.decoding = 'async';
+      const img = document.createElement('img');
+      img.className = 'media-main';
+      img.src = item.url;
+      img.alt = '';
+      img.decoding = 'async';
+      frame.appendChild(bg);
+      frame.appendChild(img);
+      overlaySlide.appendChild(frame);
+
+      // auto-advance photos
+      if (items.length > 1) {
+        state.slideTimer = setTimeout(() => {
+          state.slideIndex = (state.slideIndex + 1) % items.length;
+          renderSlide();
+        }, CONFIG.photoIntervalMs);
+      }
+    } else {
+      // Video: muted + autoplay. On end advance (or loop for single).
+      const bg = document.createElement('video');
+      bg.className = 'media-backdrop';
+      bg.src = item.url;
+      bg.muted = true;
+      bg.playsInline = true;
+      bg.preload = 'metadata';
+      bg.autoplay = true;
+      bg.loop = items.length <= 1;
+      const vid = document.createElement('video');
+      vid.className = 'media-main';
+      vid.src = item.url;
+      vid.muted = true;
+      vid.defaultMuted = true;
+      vid.playsInline = true;
+      vid.autoplay = true;
+      vid.preload = 'metadata';
+      vid.controls = false;
+      vid.loop = items.length <= 1; // single video loops like Swift
+
+      vid.addEventListener('ended', () => {
+        if (items.length > 1) {
+          state.slideIndex = (state.slideIndex + 1) % items.length;
+          renderSlide();
+        }
+      });
+      // if autoplay blocked, try once (muted video); no heavy thumbnail autoplay in list
+      const tryPlay = () => { vid.play().catch(()=>{}); bg.play().catch(()=>{}); };
+      vid.addEventListener('loadeddata', tryPlay, { once: true });
+
+      frame.appendChild(bg);
+      frame.appendChild(vid);
+      overlaySlide.appendChild(frame);
+
+      // Try immediate play too
+      vid.play().catch(() => {});
+      bg.play().catch(() => {});
+    }
+
+    // smooth fade-in of the new slide, then remove the old one
+    if (previous.length) {
+      requestAnimationFrame(() => frame.classList.add('visible'));
+      // let the new frame start painting before fading the old one out
+      setTimeout(fadeOutPrevious, 30);
+    }
+
+    // dots
+    if (items.length > 1) {
+      items.forEach((_, i) => {
+        const dot = document.createElement('button');
+        dot.className = 'dot' + (i === state.slideIndex ? ' active' : '');
+        dot.type = 'button';
+        dot.setAttribute('aria-label', `Слайд ${i+1}`);
+        dot.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (i === state.slideIndex) return;
+          state.slideIndex = i;
+          renderSlide();
+        });
+        overlayDots.appendChild(dot);
+      });
+    }
   }
 
   function openOrnament(o) {
@@ -974,16 +1129,6 @@
     }
 
     giftBtn.addEventListener('click', (e) => { e.preventDefault(); unlockAudio(); handleGiftTap(); });
-    lockedGiftOk.addEventListener('click', (e) => { e.preventDefault(); lockedGift.classList.remove('show'); });
-    lockedGift.addEventListener('click', (e) => {
-      if (e.target === lockedGift) lockedGift.classList.remove('show');
-    });
-    // also close locked gift when tapping outside (global)
-    document.addEventListener('pointerdown', (e) => {
-      if (!lockedGift.classList.contains('show')) return;
-      if (lockedGift.contains(e.target) || giftBtn.contains(e.target)) return;
-      lockedGift.classList.remove('show');
-    }, true);
 
     overlayBackdrop.addEventListener('click', closeOrnament);
     overlayClose.addEventListener('click', (e) => { e.preventDefault(); closeOrnament(); });
@@ -991,7 +1136,7 @@
     giftClose.addEventListener('click', (e) => { e.preventDefault(); closeGift(); });
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { closeOrnament(); closeGift(); lockedGift.classList.remove('show'); }
+      if (e.key === 'Escape') { closeOrnament(); closeGift(); }
     });
 
     // keep placed ornaments and pile layout in sync on resize/orientation changes

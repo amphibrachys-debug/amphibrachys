@@ -348,6 +348,7 @@
     // interactions
     el.addEventListener('click', (e) => {
       if (el.dataset.dragging === '1') return; // suppress click after drag
+      if (Date.now() - lastDragEndAt < 350) return; // and right after a drag ends
       e.preventDefault();
       handleOrnamentTap(o);
     });
@@ -420,7 +421,7 @@
       const el = makeOrnamentEl(o, { inPile: true });
       el.style.left = slot.x + 'px';
       el.style.top = slot.y + 'px';
-      el.style.zIndex = String(100 + i);
+      el.style.zIndex = String(1000 - i);
       pile.appendChild(el);
     });
   }
@@ -458,134 +459,124 @@
   }
 
   // ===== Drag & drop (pointer events) =====
-  function attachPointerDrag(el, ornament, { fromPile }) {
-    let startX=0, startY=0, dragging=false;
-    let pointerId = null;
-    let offsetX = 0, offsetY = 0;
-    let originParent = null;
-    let originNext = null;
-    let movedToBody = false;
+  // One drag at a time. pointermove/up are tracked on window so the gesture
+  // keeps working when the ball is re-parented to <body> or the finger
+  // outruns the ball. This also avoids a "stuck" drag that would block all
+  // further grabs (state.draggingId).
+  let activeDrag = null;
+  let lastDragEndAt = 0;
 
-    const restoreOrigin = () => {
-      if (!movedToBody) return;
-      el.style.position = '';
-      el.style.left = '';
-      el.style.top = '';
-      el.style.zIndex = '';
-      el.style.width = '';
-      el.style.height = '';
-      el.style.pointerEvents = '';
-      if (originParent) {
-        if (originNext && originNext.parentNode === originParent) {
-          originParent.insertBefore(el, originNext);
-        } else {
-          originParent.appendChild(el);
-        }
-      }
-      movedToBody = false;
+  function removeDragListeners() {
+    window.removeEventListener('pointermove', onDragMove, true);
+    window.removeEventListener('pointerup', onDragEnd, true);
+    window.removeEventListener('pointercancel', onDragEnd, true);
+  }
+
+  function startDrag(e, el, ornament, fromPile) {
+    if (activeDrag) return;
+    activeDrag = {
+      el, ornament, fromPile,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      offsetX: 0,
+      offsetY: 0,
+      dragging: false,
+      movedToBody: false,
     };
+    window.addEventListener('pointermove', onDragMove, true);
+    window.addEventListener('pointerup', onDragEnd, true);
+    window.addEventListener('pointercancel', onDragEnd, true);
+  }
 
-    const onDown = (e) => {
-      if (!isUnlocked(ornament.revealDate)) return;
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (state.draggingId != null) return; // prevent parallel drags / duplicates
-      pointerId = e.pointerId;
-      startX = e.clientX; startY = e.clientY;
-      dragging = false;
-      movedToBody = false;
-      el.dataset.dragging = '0';
-      originParent = el.parentNode;
-      originNext = el.nextSibling;
-      try { el.setPointerCapture(e.pointerId); } catch {}
-    };
+  function onDragMove(e) {
+    const d = activeDrag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    const dx = e.clientX - d.startX;
+    const dy = e.clientY - d.startY;
 
-    const onMove = (e) => {
-      if (pointerId !== e.pointerId) return;
-      const dx = e.clientX - startX;
-      const dy = e.clientY - startY;
-      if (!dragging) {
-        if (Math.hypot(dx, dy) < 6) return;
-        dragging = true;
-        state.draggingId = ornament.id;
-        el.dataset.dragging = '1';
-        el.classList.add('dragging');
-        const r = el.getBoundingClientRect();
-        // Keep the ornament under the finger at the exact grab point.
-        offsetX = e.clientX - (r.left + r.width / 2);
-        offsetY = e.clientY - (r.top + r.height / 2);
-        document.body.appendChild(el);
-        movedToBody = true;
-        el.style.position = 'fixed';
-        el.style.width = r.width + 'px';
-        el.style.height = r.height + 'px';
-        el.style.zIndex = '2000';
-        el.style.left = (e.clientX - offsetX) + 'px';
-        el.style.top = (e.clientY - offsetY) + 'px';
-        e.preventDefault?.();
-        return;
-      }
-      el.style.left = (e.clientX - offsetX) + 'px';
-      el.style.top = (e.clientY - offsetY) + 'px';
-      e.preventDefault?.();
-    };
+    if (!d.dragging) {
+      if (Math.hypot(dx, dy) < 5) return;
+      d.dragging = true;
+      state.draggingId = d.ornament.id;
+      d.el.dataset.dragging = '1';
+      d.el.classList.add('dragging');
+      const r = d.el.getBoundingClientRect();
+      d.offsetX = e.clientX - (r.left + r.width / 2);
+      d.offsetY = e.clientY - (r.top + r.height / 2);
+      // Float the ball above everything while dragging.
+      d.el.style.width = r.width + 'px';
+      d.el.style.height = r.height + 'px';
+      d.el.style.position = 'fixed';
+      d.el.style.zIndex = '2000';
+      d.el.style.pointerEvents = 'none';
+      document.body.appendChild(d.el);
+      d.movedToBody = true;
+    }
 
-    const finish = (e) => {
-      if (pointerId !== e.pointerId) return;
-      try { el.releasePointerCapture(e.pointerId); } catch {}
-      if (!dragging) { pointerId = null; return; }
+    d.el.style.left = (e.clientX - d.offsetX) + 'px';
+    d.el.style.top = (e.clientY - d.offsetY) + 'px';
+    if (e.cancelable) e.preventDefault();
+  }
 
-      el.classList.remove('dragging');
+  function onDragEnd(e) {
+    const d = activeDrag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    activeDrag = null;
+    removeDragListeners();
 
+    if (!d.dragging) return; // plain tap: let the click handler open the item
+
+    lastDragEndAt = Date.now();
+    d.el.classList.remove('dragging');
+    if (d.movedToBody) d.el.remove();
+
+    if (e.type !== 'pointercancel') {
       const x = e.clientX;
       const y = e.clientY;
       const treeR = getTreeRect();
-      const pad = 24; // small tolerance so drop feels natural
-      const overTree = x >= (treeR.left - pad) && x <= (treeR.right + pad) && y >= (treeR.top - pad) && y <= (treeR.bottom + pad);
+      const pad = 24;
+      const overTree =
+        x >= treeR.left - pad && x <= treeR.right + pad &&
+        y >= treeR.top - pad && y <= treeR.bottom + pad;
+
       if (overTree) {
-        // Save by ornament center (where user sees it while dragging).
-        const centerX = x - offsetX;
-        const centerY = y - offsetY;
-        const nx = clamp((centerX - treeR.left) / treeR.width, 0.08, 0.92);
-        const ny = clamp((centerY - treeR.top) / treeR.height, 0.08, 0.94);
-        ornament.x = nx; ornament.y = ny;
-        setPlaced(ornament.id, true);
+        // Save by ball center (where the user sees it while dragging).
+        const centerX = x - d.offsetX;
+        const centerY = y - d.offsetY;
+        d.ornament.x = clamp((centerX - treeR.left) / treeR.width, 0.08, 0.92);
+        d.ornament.y = clamp((centerY - treeR.top) / treeR.height, 0.08, 0.94);
+        setPlaced(d.ornament.id, true);
         savePositions();
-      } else if (!fromPile) {
-        // dragged off the tree -> return to pile
-        setPlaced(ornament.id, false);
+      } else if (!d.fromPile) {
+        // dragged off the tree -> back to the pile
+        setPlaced(d.ornament.id, false);
         savePositions();
       }
-      // If dropped outside from pile: keep it unplaced (snap back via rerender).
+    }
 
-      // Remove the temporary dragged element; renderAll() will recreate it.
-      if (movedToBody) {
-        el.remove();
-      }
-      movedToBody = false;
+    state.draggingId = null;
+    renderAll();
+  }
 
-      setTimeout(() => { el.dataset.dragging = '0'; }, 0);
-      pointerId = null;
-      dragging = false;
-      state.draggingId = null;
-      renderAll();
-    };
+  function cancelActiveDrag() {
+    if (!activeDrag) return;
+    const d = activeDrag;
+    activeDrag = null;
+    removeDragListeners();
+    d.el.classList.remove('dragging');
+    if (d.movedToBody) d.el.remove();
+    state.draggingId = null;
+    renderAll();
+  }
 
-    const cancel = (e) => {
-      if (pointerId !== e.pointerId) return;
-      try { el.releasePointerCapture(e.pointerId); } catch {}
-      el.classList.remove('dragging');
-      restoreOrigin();
-      setTimeout(() => { el.dataset.dragging = '0'; }, 0);
-      pointerId = null;
-      dragging = false;
-      if (state.draggingId === ornament.id) state.draggingId = null;
-      renderAll();
-    };
-
-    el.addEventListener('pointerdown', onDown);
-    el.addEventListener('pointermove', onMove);
-    el.addEventListener('pointerup', finish);
-    el.addEventListener('pointercancel', cancel);
+  function attachPointerDrag(el, ornament, { fromPile }) {
+    el.addEventListener('pointerdown', (e) => {
+      if (!isUnlocked(ornament.revealDate)) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (activeDrag) return; // only one drag at a time
+      startDrag(e, el, ornament, fromPile);
+    });
   }
 
   // ===== Slideshow / overlays =====
@@ -1011,10 +1002,20 @@
     };
     window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', onResize);
-    // fallback: if pointer capture is lost mid-drag, don't leave duplicates
-    window.addEventListener('blur', () => {
-      if (state.draggingId != null) { state.draggingId = null; renderAll(); }
+    // safety: abort drags interrupted by app switching / hidden page
+    window.addEventListener('blur', cancelActiveDrag);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') cancelActiveDrag();
     });
+
+    // swallow the synthetic click that may follow the end of a drag
+    // (otherwise dropping a ball over the gift could open the gift)
+    document.addEventListener('click', (e) => {
+      if (Date.now() - lastDragEndAt < 350) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    }, true);
   }
 
   // ===== Init =====

@@ -11,12 +11,11 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: #102618; color: var(--text); font-family: "Nunito", system-ui, -apple-system, sans-serif; overflow: hidden; }
-html, body { height: 100dvh; }
 body { overscroll-behavior: none; }
 button { font: inherit; color: inherit; background: none; border: none; padding: 0; margin: 0; cursor: pointer; }
 img { display: block; }
 
-#app { position: fixed; inset: 0; overflow: hidden; height: 100dvh; height: var(--tg-viewport-stable-height, 100dvh); }
+#app { position: fixed; inset: 0; overflow: hidden; }
 .bg {
   position: absolute; inset: 0;
   background: url('assets/background.jpg') center 35% / cover no-repeat;
@@ -96,9 +95,9 @@ img { display: block; }
 .tree-img {
   position: relative;
   width: auto;
-  height: min(104%, 100svh);
+  height: 104%;
   max-width: min(120vw, 980px);
-  max-height: 100%;
+  max-height: none;
   object-fit: contain;
   object-position: bottom center;
   filter: drop-shadow(0 18px 24px rgba(0,0,0,0.35));

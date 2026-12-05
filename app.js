@@ -1020,24 +1020,6 @@
 
   // ===== Init =====
   async function init() {
-    // Telegram Mini App bootstrap (harmless in a normal browser)
-    try {
-      const tg = window.Telegram && window.Telegram.WebApp;
-      if (tg) {
-        tg.ready();
-        tg.expand();
-        // lock to a comfortable portrait-like layout on wide clients
-        if (typeof tg.disableVerticalSwipes === 'function') tg.disableVerticalSwipes();
-        // keep real viewport height in sync (Telegram iOS can report odd heights)
-        const applyTgHeight = () => {
-          const h = tg.viewportStableHeight || tg.viewportHeight;
-          if (h) document.documentElement.style.setProperty('--tg-viewport-stable-height', h + 'px');
-        };
-        applyTgHeight();
-        if (typeof tg.onEvent === 'function') tg.onEvent('viewportChanged', applyTgHeight);
-        window.addEventListener('resize', applyTgHeight);
-      }
-    } catch (_) {}
 
     // load captions
     try {

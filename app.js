@@ -351,9 +351,10 @@
     }
 
     // interactions
+    // Tap opens via pointerup in attachPointerDrag; click is a fallback only.
     el.addEventListener('click', (e) => {
       if (el.dataset.dragging === '1') return; // suppress click after drag
-      if (Date.now() - lastDragEndAt < 350) return; // and right after a drag ends
+      if (Date.now() - lastDragEndAt < 450) return; // already handled on pointerup
       e.preventDefault();
       handleOrnamentTap(o);
     });
@@ -526,10 +527,19 @@
     activeDrag = null;
     removeDragListeners();
 
-    if (!d.dragging) return; // plain tap: let the click handler open the item
+    if (!d.dragging) {
+      // Plain tap: handle it here directly (click is unreliable in some iOS/Telegram cases).
+      // Set lastDragEndAt so the follow-up synthetic click doesn't double-open.
+      if (e.type !== 'pointercancel') {
+        lastDragEndAt = Date.now();
+        handleOrnamentTap(d.ornament);
+      }
+      return;
+    }
 
     lastDragEndAt = Date.now();
     d.el.classList.remove('dragging');
+    d.el.dataset.dragging = '0';
     if (d.movedToBody) d.el.remove();
 
     if (e.type !== 'pointercancel') {

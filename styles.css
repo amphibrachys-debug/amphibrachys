@@ -178,7 +178,7 @@ img { display: block; }
 /* ornaments */
 .ornament {
   position: absolute;
-  width: 40px; height: 40px;
+  width: 34px; height: 34px;
   --tilt: 0deg;
   transform: translate(-50%, -50%) rotate(var(--tilt));
   border-radius: 50%;
@@ -189,7 +189,7 @@ img { display: block; }
   -webkit-touch-callout: none;
   transition: transform .12s ease;
 }
-.ornament.placed { width: 44px; height: 44px; filter: drop-shadow(0 8px 10px rgba(0,0,0,0.28)); }
+.ornament.placed { width: 38px; height: 38px; filter: drop-shadow(0 8px 10px rgba(0,0,0,0.28)); }
 .ornament .ball {
   width: 100%; height: 100%; border-radius: 50%;
   position: relative; overflow: hidden;
@@ -227,7 +227,7 @@ img { display: block; }
 .ornament.dragging { transform: translate(-50%, -50%) scale(1.08) rotate(0deg); z-index: 1000 !important; filter: drop-shadow(0 14px 16px rgba(0,0,0,0.35)); }
 .ornament.in-pile { filter: drop-shadow(0 6px 8px rgba(0,0,0,0.28)); }
 
-.ornament.star { width: 54px; height: 54px; border-radius: 0; overflow: visible; }
+.ornament.star { width: 48px; height: 48px; border-radius: 0; overflow: visible; }
 .ornament.star .star-shape {
   width: 100%; height: 100%;
   background: linear-gradient(180deg, #ffeaa0, #f2c85e 60%, #d89a2e);
@@ -240,7 +240,7 @@ img { display: block; }
   background: rgba(255,255,255,0.55); border-radius: 50%; transform: rotate(-15deg);
 }
 .ornament.star .day-badge { bottom: -2px; }
-.ornament.star.placed { width: 58px; height: 58px; }
+.ornament.star.placed { width: 52px; height: 52px; }
 
 /* bottom row */
 .gift-wrap {

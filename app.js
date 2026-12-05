@@ -61,6 +61,14 @@
   // ===== Utilities =====
   const pad2 = (n) => String(n).padStart(2, '0');
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
 
   function makeDate(y, m, d, hh = 0, mm = 0, ss = 0) {
     // local time

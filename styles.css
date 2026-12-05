@@ -235,7 +235,7 @@ img { display: block; }
 /* bottom row */
 .gift-wrap {
   position: absolute;
-  left: clamp(70px, 34vw, 420px);
+  left: max(6px, env(safe-area-inset-left));
   bottom: calc(env(safe-area-inset-bottom) + 10px);
   width: min(26vw, 150px);
   z-index: 20;
@@ -442,4 +442,10 @@ img { display: block; }
   position: absolute; inset: 0; display: grid; place-items: center;
   padding: 24px; text-align: center; background: #162b1b; color: #fff4df;
   font-family: Georgia, serif; font-size: 22px;
+}
+
+
+@media (max-width: 520px) {
+  .gift-wrap { left: 8px; bottom: calc(env(safe-area-inset-bottom) + 6px); width: 112px; }
+  .gift-btn { width: 112px; height: 112px; }
 }

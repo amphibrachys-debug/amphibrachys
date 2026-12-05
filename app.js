@@ -636,7 +636,7 @@
       for (const old of previous) {
         old.classList.add('leaving');
         old.querySelectorAll('video').forEach(v => { try { v.pause(); } catch {} });
-        setTimeout(() => old.remove(), 450);
+        setTimeout(() => old.remove(), 500);
       }
     };
 
@@ -650,7 +650,7 @@
       empty.style.fontSize = '18px';
       empty.textContent = 'Нет фото для этого дня';
       overlaySlide.appendChild(empty);
-      requestAnimationFrame(() => empty.classList.add('visible'));
+      requestAnimationFrame(() => { empty.classList.add('visible'); });
       return;
     }
     if (state.slideIndex >= items.length) state.slideIndex = 0;
@@ -659,6 +659,21 @@
 
     const frame = document.createElement('div');
     frame.className = 'media-frame' + (previous.length ? ' entering' : '');
+
+    const reveal = () => {
+      if (!frame.isConnected) return;
+      if (previous.length) {
+        // Double rAF ensures the "entering" (opacity 0) state is committed
+        // before we add "visible", so the CSS transition actually runs.
+        requestAnimationFrame(() => {
+          frame.classList.add('visible');
+          requestAnimationFrame(() => fadeOutPrevious());
+        });
+      } else {
+        // first slide: no crossfade needed
+        fadeOutPrevious();
+      }
+    };
 
     if (item.kind === 'image') {
       const bg = document.createElement('img');
@@ -674,6 +689,10 @@
       frame.appendChild(bg);
       frame.appendChild(img);
       overlaySlide.appendChild(frame);
+
+      // Fade in only when the image is ready (prevents a blank flash).
+      const ready = (img.decode ? img.decode().catch(() => {}) : Promise.resolve());
+      Promise.race([ready, new Promise(r => setTimeout(r, 250))]).then(reveal);
 
       // auto-advance photos
       if (items.length > 1) {
@@ -709,7 +728,6 @@
           renderSlide();
         }
       });
-      // if autoplay blocked, try once (muted video); no heavy thumbnail autoplay in list
       const tryPlay = () => { vid.play().catch(()=>{}); bg.play().catch(()=>{}); };
       vid.addEventListener('loadeddata', tryPlay, { once: true });
 
@@ -717,16 +735,15 @@
       frame.appendChild(vid);
       overlaySlide.appendChild(frame);
 
+      // Reveal once we have data (or after a short fallback).
+      let revealed = false;
+      const revealOnce = () => { if (revealed) return; revealed = true; reveal(); };
+      vid.addEventListener('loadeddata', revealOnce, { once: true });
+      setTimeout(revealOnce, 200);
+
       // Try immediate play too
       vid.play().catch(() => {});
       bg.play().catch(() => {});
-    }
-
-    // smooth fade-in of the new slide, then remove the old one
-    if (previous.length) {
-      requestAnimationFrame(() => frame.classList.add('visible'));
-      // let the new frame start painting before fading the old one out
-      setTimeout(fadeOutPrevious, 30);
     }
 
     // dots

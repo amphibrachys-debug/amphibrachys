@@ -338,12 +338,22 @@ img { display: block; }
   overflow: hidden;
   background: transparent;
   opacity: 1;
-  transition: opacity .42s ease;
-  will-change: opacity;
+  transform: scale(1);
+  transition: opacity .45s ease, transform .45s ease;
+  will-change: opacity, transform;
 }
-.media-frame.entering { opacity: 0; }
-.media-frame.entering.visible { opacity: 1; }
-.media-frame.leaving { opacity: 0; pointer-events: none; }
+.media-frame.entering {
+  opacity: 0;
+  transform: scale(1.01);
+}
+.media-frame.entering.visible {
+  opacity: 1;
+  transform: scale(1);
+}
+.media-frame.leaving {
+  opacity: 1; /* stays behind; new slide fades in on top */
+  pointer-events: none;
+}
 .media-backdrop {
   position: absolute; inset: -10%;
   width: 120%; height: 120%;

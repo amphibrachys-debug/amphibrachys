@@ -14,14 +14,14 @@
     "ext": ".jpg"
   },
   {
-    "file": "11.jpeg",
+    "file": "11.jpg",
     "day": 11,
     "order": 0,
     "kind": "image",
-    "ext": ".jpeg"
+    "ext": ".jpg"
   },
   {
-    "file": "12.JPG",
+    "file": "12.jpg",
     "day": 12,
     "order": 0,
     "kind": "image",
@@ -56,28 +56,28 @@
     "ext": ".jpg"
   },
   {
-    "file": "17-1.JPG",
+    "file": "17-1.jpg",
     "day": 17,
     "order": 1,
     "kind": "image",
     "ext": ".jpg"
   },
   {
-    "file": "17-2.JPG",
+    "file": "17-2.jpg",
     "day": 17,
     "order": 2,
     "kind": "image",
     "ext": ".jpg"
   },
   {
-    "file": "18.JPG",
+    "file": "18.jpg",
     "day": 18,
     "order": 0,
     "kind": "image",
     "ext": ".jpg"
   },
   {
-    "file": "19.JPG",
+    "file": "19.jpg",
     "day": 19,
     "order": 0,
     "kind": "image",
@@ -91,119 +91,119 @@
     "ext": ".jpg"
   },
   {
-    "file": "20-1.jpeg",
+    "file": "20-1.jpg",
     "day": 20,
     "order": 1,
     "kind": "image",
-    "ext": ".jpeg"
+    "ext": ".jpg"
   },
   {
-    "file": "20-10.jpeg",
+    "file": "20-10.jpg",
     "day": 20,
     "order": 10,
     "kind": "image",
-    "ext": ".jpeg"
+    "ext": ".jpg"
   },
   {
-    "file": "20-11.jpeg",
+    "file": "20-11.jpg",
     "day": 20,
     "order": 11,
     "kind": "image",
-    "ext": ".jpeg"
+    "ext": ".jpg"
   },
   {
-    "file": "20-2.jpeg",
+    "file": "20-2.jpg",
     "day": 20,
     "order": 2,
     "kind": "image",
-    "ext": ".jpeg"
+    "ext": ".jpg"
   },
   {
-    "file": "20-3.jpeg",
+    "file": "20-3.jpg",
     "day": 20,
     "order": 3,
     "kind": "image",
-    "ext": ".jpeg"
+    "ext": ".jpg"
   },
   {
-    "file": "20-4.jpeg",
+    "file": "20-4.jpg",
     "day": 20,
     "order": 4,
     "kind": "image",
-    "ext": ".jpeg"
+    "ext": ".jpg"
   },
   {
-    "file": "20-5.jpeg",
+    "file": "20-5.jpg",
     "day": 20,
     "order": 5,
     "kind": "image",
-    "ext": ".jpeg"
+    "ext": ".jpg"
   },
   {
-    "file": "20-6.jpeg",
+    "file": "20-6.jpg",
     "day": 20,
     "order": 6,
     "kind": "image",
-    "ext": ".jpeg"
+    "ext": ".jpg"
   },
   {
-    "file": "20-7.jpeg",
+    "file": "20-7.jpg",
     "day": 20,
     "order": 7,
     "kind": "image",
-    "ext": ".jpeg"
+    "ext": ".jpg"
   },
   {
-    "file": "20-8.jpeg",
+    "file": "20-8.jpg",
     "day": 20,
     "order": 8,
     "kind": "image",
-    "ext": ".jpeg"
+    "ext": ".jpg"
   },
   {
-    "file": "20-9.jpeg",
+    "file": "20-9.jpg",
     "day": 20,
     "order": 9,
     "kind": "image",
-    "ext": ".jpeg"
+    "ext": ".jpg"
   },
   {
-    "file": "21-1.jpeg",
+    "file": "21-1.jpg",
     "day": 21,
     "order": 1,
     "kind": "image",
-    "ext": ".jpeg"
+    "ext": ".jpg"
   },
   {
-    "file": "21-2.jpeg",
+    "file": "21-2.jpg",
     "day": 21,
     "order": 2,
     "kind": "image",
-    "ext": ".jpeg"
+    "ext": ".jpg"
   },
   {
-    "file": "22.JPG",
+    "file": "22.jpg",
     "day": 22,
     "order": 0,
     "kind": "image",
     "ext": ".jpg"
   },
   {
-    "file": "23.JPG",
+    "file": "23.jpg",
     "day": 23,
     "order": 0,
     "kind": "image",
     "ext": ".jpg"
   },
   {
-    "file": "24.JPG",
+    "file": "24.jpg",
     "day": 24,
     "order": 0,
     "kind": "image",
     "ext": ".jpg"
   },
   {
-    "file": "25.JPG",
+    "file": "25.jpg",
     "day": 25,
     "order": 0,
     "kind": "image",
@@ -224,11 +224,11 @@
     "ext": ".jpg"
   },
   {
-    "file": "28.mov",
+    "file": "28.mp4",
     "day": 28,
     "order": 0,
     "kind": "video",
-    "ext": ".mov"
+    "ext": ".mp4"
   },
   {
     "file": "29.mp4",
@@ -252,25 +252,25 @@
     "ext": ".jpg"
   },
   {
-    "file": "30.MP4",
+    "file": "30.mp4",
     "day": 30,
     "order": 0,
     "kind": "video",
     "ext": ".mp4"
   },
   {
-    "file": "31.MOV",
+    "file": "31.mp4",
     "day": 31,
     "order": 0,
     "kind": "video",
-    "ext": ".mov"
+    "ext": ".mp4"
   },
   {
-    "file": "4.jpeg",
+    "file": "4.jpg",
     "day": 4,
     "order": 0,
     "kind": "image",
-    "ext": ".jpeg"
+    "ext": ".jpg"
   },
   {
     "file": "5.jpg",
@@ -287,11 +287,11 @@
     "ext": ".jpg"
   },
   {
-    "file": "6-2.jpeg",
+    "file": "6-2.jpg",
     "day": 6,
     "order": 2,
     "kind": "image",
-    "ext": ".jpeg"
+    "ext": ".jpg"
   },
   {
     "file": "7-1.jpg",
@@ -301,11 +301,11 @@
     "ext": ".jpg"
   },
   {
-    "file": "7-2.jpeg",
+    "file": "7-2.jpg",
     "day": 7,
     "order": 2,
     "kind": "image",
-    "ext": ".jpeg"
+    "ext": ".jpg"
   },
   {
     "file": "8-1.jpg",

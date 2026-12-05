@@ -319,18 +319,25 @@
           img.src = thumb.url;
           ball.appendChild(img);
         } else {
-          // video thumb: looping muted preview
+          // video day: lightweight static preview (no autoplay) to keep Telegram WebView fast
           const vid = document.createElement('video');
           vid.className = 'thumb thumb-video';
           vid.muted = true;
           vid.defaultMuted = true;
-          vid.loop = true;
-          vid.autoplay = true;
           vid.playsInline = true;
           vid.preload = 'metadata';
-          vid.src = thumb.url;
-          vid.play().catch(() => {});
+          vid.src = thumb.url + '#t=0.1';
           ball.appendChild(vid);
+          const badge = document.createElement('div');
+          badge.style.position = 'absolute';
+          badge.style.inset = '0';
+          badge.style.display = 'grid';
+          badge.style.placeItems = 'center';
+          badge.style.fontSize = '16px';
+          badge.style.color = 'rgba(255,255,255,0.92)';
+          badge.style.textShadow = '0 2px 8px rgba(0,0,0,0.45)';
+          badge.textContent = '▶';
+          ball.appendChild(badge);
         }
       }
 
@@ -707,9 +714,9 @@
           renderSlide();
         }
       });
-      // if autoplay blocked, try on touch/click inside overlay
+      // if autoplay blocked, try once (muted video); no heavy thumbnail autoplay in list
       const tryPlay = () => { vid.play().catch(()=>{}); bg.play().catch(()=>{}); };
-      vid.addEventListener('canplay', tryPlay, { once: true });
+      vid.addEventListener('loadeddata', tryPlay, { once: true });
 
       frame.appendChild(bg);
       frame.appendChild(vid);

@@ -787,11 +787,67 @@
     return { x, y };
   }
 
+  function autoReturnPileItemsHiddenByBox(items) {
+    if (!toyBoxBtn || !pile) return false;
+    const boxR = toyBoxBtn.getBoundingClientRect();
+    if (!boxR.width || !boxR.height) return false;
+
+    const pileRect = pile.getBoundingClientRect();
+    const pileWidth = pileRect.width || pile.clientWidth || 260;
+    const pileHeight = pileRect.height || pile.clientHeight || 120;
+    let changed = false;
+
+    items.forEach((entry, i) => {
+      const slot = pileSlot(i, items.length, pileWidth, pileHeight, pileRect);
+      const centerX = pileRect.left + slot.x;
+      const centerY = pileRect.top + slot.y;
+      const size = entry.kind === 'toy' ? 57 : (entry.item && entry.item.isStar ? 58 : 38);
+      const half = size / 2;
+      const overlapsBox = !(
+        centerX + half < boxR.left - 4 ||
+        centerX - half > boxR.right + 4 ||
+        centerY + half < boxR.top - 4 ||
+        centerY - half > boxR.bottom + 4
+      );
+      if (!overlapsBox) return;
+
+      if (entry.kind === 'toy') {
+        const t = entry.item;
+        if (!t.inBox) {
+          t.placedOnTree = false;
+          t.inBox = true;
+          t.hidden = false;
+          changed = true;
+        }
+      } else {
+        const o = entry.item;
+        if (!o.inBox && !o.placedOnTree) {
+          o.placedOnTree = false;
+          o.inBox = true;
+          state.placed.delete(String(o.id));
+          changed = true;
+        }
+      }
+    });
+
+    if (changed) {
+      saveToys();
+      savePlaced();
+    }
+    return changed;
+  }
+
   function renderPile() {
     pile.innerHTML = '';
     // Only unplaced ornament items that can be dragged now (unlocked).
     // Toys now live in the toy box and appear on the left only after being taken out.
-    const items = allPileItems();
+    let items = allPileItems();
+
+    // Safety net: if any pile item would end up under the toy box (e.g. iPhone layout overlap),
+    // auto-return it to the box so it never becomes unreachable.
+    if (autoReturnPileItemsHiddenByBox(items)) {
+      items = allPileItems();
+    }
 
     const pileRect = pile.getBoundingClientRect();
     const pileWidth = pileRect.width || pile.clientWidth || 260;

@@ -758,17 +758,29 @@
     }
   }
 
-  function pileSlot(index, total, pileWidth, pileHeight) {
+  function pileSlot(index, total, pileWidth, pileHeight, pileRect) {
     // Only currently draggable items are shown; keep them in a compact cluster near the bottom.
     const slotSize = 56; // fits 57px toys (1.5x) and ornaments
-    const maxCols = Math.max(1, Math.floor((pileWidth - 16) / slotSize));
+    const minX = 34;
+    const maxX = Math.max(minX, pileWidth - 34);
+    // Keep left-side pile clear of the toy box overlap zone.
+    // (Toy box sits bottom-right; when many items appear in preview, rows would otherwise go under it.)
+    let avoidRight = 0;
+    if (toyBoxBtn && pileRect) {
+      const boxR = toyBoxBtn.getBoundingClientRect();
+      const overlap = (pileRect.left + pileWidth) - (boxR.left - 10);
+      if (overlap > 0) avoidRight = overlap;
+    } else {
+      avoidRight = Math.max(96, Math.min(170, pileWidth * 0.32));
+    }
+    const usableMaxX = Math.max(minX, maxX - avoidRight);
+    const usableW = Math.max(40, usableMaxX - minX);
+    const maxCols = Math.max(1, Math.floor((usableW + 8) / slotSize));
     const cols = Math.max(1, Math.min(total, maxCols));
     const rows = Math.ceil(total / cols);
     const col = index % cols;
     const row = Math.floor(index / cols); // 0 = top row within the pile
-    const xPad = 24;
-    const usableW = Math.max(40, pileWidth - xPad * 2);
-    const x = cols === 1 ? pileWidth / 2 : xPad + (col * usableW / (cols - 1));
+    const x = cols === 1 ? (minX + usableW / 2) : minX + (col * usableW / (cols - 1));
     const rowH = slotSize;
     const bottomY = pileHeight - 28;
     const y = bottomY - ((rows - 1 - row) * rowH);
@@ -786,7 +798,7 @@
     const pileHeight = pileRect.height || pile.clientHeight || 120;
 
     items.forEach((entry, i) => {
-      const slot = pileSlot(i, items.length, pileWidth, pileHeight);
+      const slot = pileSlot(i, items.length, pileWidth, pileHeight, pileRect);
       const el = entry.kind === 'toy'
         ? makeToyEl(entry.item, { inPile: true })
         : makeOrnamentEl(entry.item, { inPile: true });

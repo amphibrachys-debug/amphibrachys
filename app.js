@@ -21,6 +21,7 @@
     garland: 'loveadvent.garland.v1',
     sparkles: 'loveadvent.sparkles.v1',
     toys: 'loveadvent.toys.v1',
+    ornaments: 'loveadvent.ornaments.v1',
   };
 
   // Extra decorative toys (random order, no repeats). Files live in web/toys/.
@@ -41,7 +42,7 @@
     ornaments: [],
     toys: [],
     placed: new Set(),
-    selected: null, // {type:'ornament'|'gift', item}
+    selected: null, // {type:'ornament'|'gift'|'toy', item}
     slideIndex: 0,
     slideTimer: null,
     muted: false,
@@ -52,7 +53,12 @@
     draggingId: null,
     garland: { enabled: true, color: 'multi' },
     sparklesEnabled: true,
+    toyBoxPage: 0,
   };
+
+  const TOYBOX_COLS = 4;
+  const TOYBOX_ROWS = 3;
+  const TOYBOX_PAGE_SIZE = TOYBOX_COLS * TOYBOX_ROWS;
 
   // ===== Elements =====
   const $ = (id) => document.getElementById(id);
@@ -73,6 +79,14 @@
   const giftCaption = $('giftCaption');
   const musicBtn = $('musicBtn');
   const snowCanvas = $('snow');
+  const toyBoxBtn = $('toyBoxBtn');
+  const toyBoxOverlay = $('toyBoxOverlay');
+  const toyBoxBackdrop = $('toyBoxBackdrop');
+  const toyBoxClose = $('toyBoxClose');
+  const toyBoxGrid = $('toyBoxGrid');
+  const toyBoxPrev = $('toyBoxPrev');
+  const toyBoxNext = $('toyBoxNext');
+  const toyBoxPageLabel = $('toyBoxPageLabel');
 
   // ===== Utilities =====
   const pad2 = (n) => String(n).padStart(2, '0');
@@ -249,6 +263,7 @@
       revealDate: revealDate(o.dayOffset),
       mediaDay: o.dayOffset + 1,
       caption: o.isStar ? (captionFor(100) || '') : (captionFor(o.dayOffset + 1) || ''),
+      inBox: true,
     }));
   }
 
@@ -316,6 +331,8 @@
           url: `toys/${encodeURIComponent(file)}`,
           x: 0.5,
           y: 0.5,
+          inBox: true,
+          placedOnTree: false,
         });
       }
     }
@@ -325,24 +342,66 @@
   function loadState() {
     const pos = loadJSON(STORAGE_KEYS.positions, {});
     const placedArr = loadJSON(STORAGE_KEYS.placed, null);
-    state.placed = new Set(Array.isArray(placedArr) ? placedArr : []);
+    const legacyPlaced = new Set(Array.isArray(placedArr) ? placedArr.map(String) : []);
+    state.placed = new Set(legacyPlaced);
+
+    const ornamentState = loadJSON(STORAGE_KEYS.ornaments, {});
+    const ostate = (ornamentState && typeof ornamentState === 'object') ? ornamentState : {};
+    const oPlaced = new Set(Array.isArray(ostate.placed) ? ostate.placed.map(String) : []);
+    const oInBox = new Set(Array.isArray(ostate.inBox) ? ostate.inBox.map(String) : []);
+    const oInPile = new Set(Array.isArray(ostate.inPile) ? ostate.inPile.map(String) : []);
+    const hasOrnamentLocationState = Array.isArray(ostate.inBox) || Array.isArray(ostate.inPile) || Array.isArray(ostate.placed);
+
     for (const o of state.ornaments) {
       const p = pos[String(o.id)];
       if (p && typeof p.x === 'number' && typeof p.y === 'number') {
         o.x = p.x; o.y = p.y;
       }
+      const id = String(o.id);
+      const wasPlaced = hasOrnamentLocationState ? (oPlaced.has(id) || legacyPlaced.has(id)) : legacyPlaced.has(id);
+      if (hasOrnamentLocationState) {
+        o.placedOnTree = wasPlaced;
+        o.inBox = !o.placedOnTree && oInBox.has(id);
+        if (!o.placedOnTree && !o.inBox && !oInPile.has(id)) {
+          // Default unlocked/unplaced ornaments to box (new flow).
+          o.inBox = true;
+        }
+      } else {
+        // Migrate old schema: placed stays placed, everything else goes to box.
+        o.placedOnTree = wasPlaced;
+        o.inBox = !o.placedOnTree;
+      }
+      if (o.placedOnTree) state.placed.add(id); else state.placed.delete(id);
     }
-    // Toys: stored separately (positions + placed/hidden state). Default is visible in pile for current day onward.
+
+    // Toys: stored separately. New toys appear in the toy box by default.
     const toyState = loadJSON(STORAGE_KEYS.toys, {});
     if (toyState && typeof toyState === 'object') {
       const tpos = (toyState.pos && typeof toyState.pos === 'object') ? toyState.pos : {};
       const hidden = new Set(Array.isArray(toyState.hidden) ? toyState.hidden : []);
       const placed = new Set(Array.isArray(toyState.placed) ? toyState.placed : []);
+      const inBox = new Set(Array.isArray(toyState.inBox) ? toyState.inBox : []);
+      const inPile = new Set(Array.isArray(toyState.inPile) ? toyState.inPile : []);
+      const hasLocationState = Array.isArray(toyState.inBox) || Array.isArray(toyState.inPile);
       for (const t of state.toys) {
         const p = tpos[String(t.id)];
         if (p && typeof p.x === 'number' && typeof p.y === 'number') { t.x = p.x; t.y = p.y; }
-        t.hidden = hidden.has(String(t.id));
-        t.placedOnTree = placed.has(String(t.id));
+        const id = String(t.id);
+        const wasPlaced = placed.has(id);
+        if (hasLocationState) {
+          t.placedOnTree = wasPlaced || placed.has(id);
+          t.inBox = !t.placedOnTree && inBox.has(id);
+          // if neither placed nor inBox, treat as in pile (e.g. was taken out before)
+          // but default missing entries for visible toys to box only when no explicit pile marker exists
+          if (!t.placedOnTree && !t.inBox && !inPile.has(id)) {
+            t.inBox = true;
+          }
+        } else {
+          // Migrate old schema: unplaced toys now live in the toy box.
+          t.placedOnTree = wasPlaced;
+          t.inBox = !t.placedOnTree;
+        }
+        t.hidden = false;
       }
     }
     state.muted = !!loadJSON(STORAGE_KEYS.muted, false);
@@ -363,7 +422,29 @@
     for (const o of state.ornaments) pos[String(o.id)] = { x: o.x, y: o.y };
     saveJSON(STORAGE_KEYS.positions, pos);
   }
-  function savePlaced() { saveJSON(STORAGE_KEYS.placed, Array.from(state.placed)); }
+  function savePlaced() {
+    const placed = [];
+    const inBox = [];
+    const inPile = [];
+    for (const o of state.ornaments) {
+      const id = String(o.id);
+      const isOnTree = !!o.placedOnTree || state.placed.has(id);
+      if (isOnTree) {
+        placed.push(id);
+        state.placed.add(id);
+        o.placedOnTree = true;
+        o.inBox = false;
+      } else if (o.inBox) {
+        inBox.push(id);
+        state.placed.delete(id);
+      } else {
+        inPile.push(id);
+        state.placed.delete(id);
+      }
+    }
+    saveJSON(STORAGE_KEYS.placed, placed); // legacy/back-compat
+    saveJSON(STORAGE_KEYS.ornaments, { placed, inBox, inPile });
+  }
   function saveMuted() { saveJSON(STORAGE_KEYS.muted, state.muted); }
   function saveGarland() { saveJSON(STORAGE_KEYS.garland, state.garland); }
   function saveSparkles() { saveJSON(STORAGE_KEYS.sparkles, state.sparklesEnabled); }
@@ -371,12 +452,17 @@
     const pos = {};
     const hidden = [];
     const placed = [];
+    const inBox = [];
+    const inPile = [];
     for (const t of state.toys) {
-      pos[String(t.id)] = { x: t.x, y: t.y };
-      if (t.hidden) hidden.push(String(t.id));
-      if (t.placedOnTree) placed.push(String(t.id));
+      const id = String(t.id);
+      pos[id] = { x: t.x, y: t.y };
+      if (t.hidden) hidden.push(id);
+      if (t.placedOnTree) placed.push(id);
+      if (t.inBox) inBox.push(id);
+      if (!t.placedOnTree && !t.inBox) inPile.push(id);
     }
-    saveJSON(STORAGE_KEYS.toys, { pos, hidden, placed });
+    saveJSON(STORAGE_KEYS.toys, { pos, hidden, placed, inBox, inPile });
   }
 
   // ===== Rendering =====
@@ -419,12 +505,28 @@
     }
   }
 
-  function isPlaced(id) { return state.placed.has(id); }
-  function setPlaced(id, val) { if (val) state.placed.add(id); else state.placed.delete(id); savePlaced(); }
+  function isPlaced(id) { return state.placed.has(String(id)); }
+  function setPlaced(id, val) {
+    const sid = String(id);
+    const o = state.ornaments.find(x => String(x.id) === sid);
+    if (val) {
+      state.placed.add(sid);
+      if (o) { o.placedOnTree = true; o.inBox = false; }
+    } else {
+      state.placed.delete(sid);
+      if (o) { o.placedOnTree = false; /* leave inBox as-is; caller decides */ }
+    }
+    savePlaced();
+  }
 
   function unlockedOrnaments() { return state.ornaments.filter(o => isUnlocked(o.revealDate)); }
-  function unplacedOrnaments() { return unlockedOrnaments().filter(o => !isPlaced(o.id)); }
-  function placedOrnaments() { return unlockedOrnaments().filter(o => isPlaced(o.id)); }
+  function placedOrnaments() { return unlockedOrnaments().filter(o => isPlaced(o.id) && !o.inBox); }
+  function pileOrnaments() { return unlockedOrnaments().filter(o => !isPlaced(o.id) && !o.inBox); }
+  function boxOrnaments() {
+    return unlockedOrnaments()
+      .filter(o => !!o.inBox && !isPlaced(o.id))
+      .sort((a,b) => (a.dayOffset - b.dayOffset) || String(a.id).localeCompare(String(b.id)));
+  }
 
   function isToyVisible(t) {
     // Show toys only starting from the current day onward (do not show toys for previous days).
@@ -442,15 +544,26 @@
     return t.dayOffset === off;
   }
   function visibleToys() { return state.toys.filter(isToyVisible); }
-  function placedToys() { return visibleToys().filter(t => !!t.placedOnTree && !t.hidden); }
-  function pileToys() { return visibleToys().filter(t => !t.placedOnTree && !t.hidden); }
+  function boxToys() {
+    // Toys available for the current day(s) that are stored in the box.
+    return visibleToys()
+      .filter(t => !!t.inBox && !t.placedOnTree)
+      .sort((a,b) => (a.dayOffset - b.dayOffset) || String(a.id).localeCompare(String(b.id)));
+  }
+  function placedToys() { return visibleToys().filter(t => !!t.placedOnTree && !t.inBox); }
+  function pileToys() { return visibleToys().filter(t => !t.placedOnTree && !t.inBox); }
 
   function allPileItems() {
-    // Ornaments that are unlocked and not placed + visible toys not placed/hidden.
-    const ornaments = state.ornaments
-      .filter(o => !isPlaced(o.id) && isUnlocked(o.revealDate))
+    // Ornaments and toys that were taken out of the box (pile), left of the tree.
+    const ornaments = pileOrnaments()
       .map(o => ({ kind: 'ornament', sort: o.dayOffset, item: o }));
-    const toys = pileToys().map(t => ({ kind: 'toy', sort: t.dayOffset + 0.5, item: t }));
+    const toys = pileToys().map(t => ({ kind: 'toy', sort: 100 + t.dayOffset, item: t }));
+    return ornaments.concat(toys).sort((a,b) => (a.sort - b.sort) || String(a.item.id).localeCompare(String(b.item.id)));
+  }
+
+  function getBoxItems() {
+    const ornaments = boxOrnaments().map(o => ({ kind: 'ornament', sort: o.dayOffset, item: o }));
+    const toys = boxToys().map(t => ({ kind: 'toy', sort: 100 + t.dayOffset, item: t }));
     return ornaments.concat(toys).sort((a,b) => (a.sort - b.sort) || String(a.item.id).localeCompare(String(b.item.id)));
   }
 
@@ -663,7 +776,8 @@
 
   function renderPile() {
     pile.innerHTML = '';
-    // Only unplaced items that can be dragged now (unlocked) + today's-onward toys.
+    // Only unplaced ornament items that can be dragged now (unlocked).
+    // Toys now live in the toy box and appear on the left only after being taken out.
     const items = allPileItems();
 
     const pileRect = pile.getBoundingClientRect();
@@ -688,6 +802,7 @@
     renderPlaced();
     renderPile();
     syncMusicButton();
+    if (toyBoxOverlay && toyBoxOverlay.classList.contains('show')) renderToyBox();
   }
 
   function showHint(message) {
@@ -741,6 +856,11 @@
     window.addEventListener('pointercancel', onDragEnd, true);
   }
 
+  function setToyBoxDropHover(on) {
+    if (!toyBoxBtn) return;
+    toyBoxBtn.classList.toggle('drop-hover', !!on);
+  }
+
   function onDragMove(e) {
     const d = activeDrag;
     if (!d || e.pointerId !== d.pointerId) return;
@@ -768,6 +888,11 @@
 
     d.el.style.left = (e.clientX - d.offsetX) + 'px';
     d.el.style.top = (e.clientY - d.offsetY) + 'px';
+    if (toyBoxBtn) {
+      const r = toyBoxBtn.getBoundingClientRect();
+      const over = e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 8 && e.clientY <= r.bottom + 8;
+      setToyBoxDropHover(over);
+    }
     if (e.cancelable) e.preventDefault();
   }
 
@@ -776,6 +901,7 @@
     if (!d || e.pointerId !== d.pointerId) return;
     activeDrag = null;
     removeDragListeners();
+    setToyBoxDropHover(false);
 
     if (!d.dragging) {
       // Plain tap: handle it here directly (click is unreliable in some iOS/Telegram cases).
@@ -802,7 +928,25 @@
         x >= treeR.left - pad && x <= treeR.right + pad &&
         y >= treeR.top - pad && y <= treeR.bottom + pad;
 
-      if (overTree) {
+      const boxR = toyBoxBtn ? toyBoxBtn.getBoundingClientRect() : null;
+      const overToyBox = !!(boxR &&
+        x >= boxR.left - 8 && x <= boxR.right + 8 &&
+        y >= boxR.top - 8 && y <= boxR.bottom + 8);
+
+      if (overToyBox) {
+        d.item.placedOnTree = false;
+        d.item.inBox = true;
+        d.item.hidden = false;
+        if (d.kind === 'toy') {
+          saveToys();
+        } else {
+          state.placed.delete(String(d.item.id));
+          d.item.inBox = true;
+          savePlaced();
+          savePositions();
+        }
+        setToyBoxDropHover(false);
+      } else if (overTree) {
         // Save by item center (where the user sees it while dragging).
         const centerX = x - d.offsetX;
         const centerY = y - d.offsetY;
@@ -810,19 +954,25 @@
         d.item.y = clamp((centerY - treeR.top) / treeR.height, 0.08, 0.94);
         if (d.kind === 'toy') {
           d.item.placedOnTree = true;
+          d.item.inBox = false;
           d.item.hidden = false;
           saveToys();
         } else {
+          d.item.placedOnTree = true;
+          d.item.inBox = false;
           setPlaced(d.item.id, true);
           savePositions();
         }
       } else {
-        // Dropped outside the tree: return to pile.
+        // Dropped outside the tree: return to pile / left side.
         if (d.kind === 'toy') {
           d.item.placedOnTree = false;
+          d.item.inBox = false;
           d.item.hidden = false;
           saveToys();
-        } else if (!d.fromPile) {
+        } else {
+          d.item.placedOnTree = false;
+          d.item.inBox = false;
           setPlaced(d.item.id, false);
           savePositions();
         }
@@ -841,6 +991,7 @@
     d.el.classList.remove('dragging');
     if (d.movedToBody) d.el.remove();
     state.draggingId = null;
+    setToyBoxDropHover(false);
     renderAll();
   }
 
@@ -885,6 +1036,180 @@
     clearSlideMedia();
     state.selected = null;
     stopEffectAndResumeBg();
+  }
+
+  function getToyBoxPages() {
+    const items = getBoxItems();
+    const pages = [];
+    for (let i = 0; i < items.length; i += TOYBOX_PAGE_SIZE) pages.push(items.slice(i, i + TOYBOX_PAGE_SIZE));
+    if (pages.length === 0) pages.push([]);
+    return pages;
+  }
+
+  function makeOrnamentPreviewEl(o) {
+    const el = document.createElement('div');
+    el.className = `ornament box-preview ${o.isStar ? 'star' : ''} in-pile`;
+    if (!o.isStar) el.style.setProperty('--tilt', '0deg');
+
+    if (o.isStar) {
+      const aura = document.createElement('div');
+      aura.className = 'star-aura';
+      el.appendChild(aura);
+
+      const star = document.createElement('div');
+      star.className = 'star-shape';
+      const items = state.mediaByDay[o.mediaDay] || [];
+      const thumb = items[0];
+      if (thumb) {
+        if (thumb.kind === 'image') {
+          const img = document.createElement('img');
+          img.className = 'star-media';
+          img.alt = '';
+          img.loading = 'lazy';
+          img.decoding = 'async';
+          img.src = thumb.url;
+          star.appendChild(img);
+        } else {
+          const vid = document.createElement('video');
+          vid.className = 'star-media star-media-video';
+          vid.muted = true;
+          vid.defaultMuted = true;
+          vid.playsInline = true;
+          vid.preload = 'metadata';
+          vid.src = thumb.url + '#t=0.1';
+          star.appendChild(vid);
+          const badge = document.createElement('div');
+          badge.className = 'star-play-badge';
+          badge.textContent = '▶';
+          star.appendChild(badge);
+        }
+      }
+      const shine = document.createElement('div');
+      shine.className = 'star-shine';
+      star.appendChild(shine);
+      el.appendChild(star);
+    } else {
+      const cap = document.createElement('div');
+      cap.className = 'cap';
+      const ball = document.createElement('div');
+      ball.className = 'ball';
+      ball.style.background = ornamentGradient(o.id);
+
+      const items = state.mediaByDay[o.mediaDay] || [];
+      const thumb = items[0];
+      if (thumb) {
+        if (thumb.kind === 'image') {
+          const img = document.createElement('img');
+          img.className = 'thumb';
+          img.alt = '';
+          img.loading = 'lazy';
+          img.decoding = 'async';
+          img.src = thumb.url;
+          ball.appendChild(img);
+        } else {
+          const vid = document.createElement('video');
+          vid.className = 'thumb thumb-video';
+          vid.muted = true;
+          vid.defaultMuted = true;
+          vid.playsInline = true;
+          vid.preload = 'metadata';
+          vid.src = thumb.url + '#t=0.1';
+          ball.appendChild(vid);
+          const badge = document.createElement('div');
+          badge.style.position = 'absolute';
+          badge.style.inset = '0';
+          badge.style.display = 'grid';
+          badge.style.placeItems = 'center';
+          badge.style.fontSize = '16px';
+          badge.style.color = 'rgba(255,255,255,0.92)';
+          badge.style.textShadow = '0 2px 8px rgba(0,0,0,0.45)';
+          badge.textContent = '▶';
+          ball.appendChild(badge);
+        }
+      }
+
+      el.appendChild(cap);
+      el.appendChild(ball);
+    }
+    return el;
+  }
+
+  function renderToyBox() {
+    if (!toyBoxGrid) return;
+    const pages = getToyBoxPages();
+    state.toyBoxPage = clamp(state.toyBoxPage, 0, pages.length - 1);
+    const pageItems = pages[state.toyBoxPage] || [];
+    toyBoxGrid.innerHTML = '';
+
+    for (let i = 0; i < TOYBOX_PAGE_SIZE; i++) {
+      const cell = document.createElement('div');
+      cell.className = 'toybox-cell';
+      const entry = pageItems[i];
+      if (entry) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'toybox-item' + (entry.kind === 'ornament' ? ' is-ornament' : ' is-toy');
+        btn.title = 'Вынуть из коробки';
+
+        if (entry.kind === 'ornament') {
+          btn.appendChild(makeOrnamentPreviewEl(entry.item));
+        } else {
+          const img = document.createElement('img');
+          img.src = entry.item.url;
+          img.alt = '';
+          img.loading = 'lazy';
+          img.decoding = 'async';
+          btn.appendChild(img);
+        }
+
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          takeItemFromBox(entry.kind, entry.item.id);
+        });
+        cell.appendChild(btn);
+      }
+      toyBoxGrid.appendChild(cell);
+    }
+
+    if (toyBoxPageLabel) toyBoxPageLabel.textContent = `${state.toyBoxPage + 1} / ${pages.length}`;
+    if (toyBoxPrev) toyBoxPrev.disabled = state.toyBoxPage <= 0;
+    if (toyBoxNext) toyBoxNext.disabled = state.toyBoxPage >= pages.length - 1;
+  }
+
+  function openToyBox() {
+    if (!toyBoxOverlay) return;
+    renderToyBox();
+    toyBoxOverlay.classList.add('show');
+    toyBoxOverlay.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeToyBox() {
+    if (!toyBoxOverlay || !toyBoxOverlay.classList.contains('show')) return;
+    toyBoxOverlay.classList.remove('show');
+    toyBoxOverlay.setAttribute('aria-hidden', 'true');
+  }
+
+  function takeItemFromBox(kind, id) {
+    if (kind === 'toy') {
+      const t = state.toys.find(x => String(x.id) === String(id));
+      if (!t) return;
+      t.inBox = false;
+      t.placedOnTree = false;
+      t.hidden = false;
+      saveToys();
+    } else {
+      const o = state.ornaments.find(x => String(x.id) === String(id));
+      if (!o) return;
+      if (!isUnlocked(o.revealDate)) return;
+      o.inBox = false;
+      o.placedOnTree = false;
+      state.placed.delete(String(o.id));
+      savePlaced();
+      savePositions();
+    }
+    renderAll();
+    renderToyBox();
   }
 
   function openGift() {
@@ -1410,13 +1735,21 @@
 
     giftBtn.addEventListener('click', (e) => { e.preventDefault(); unlockAudio(); handleGiftTap(); });
 
+    if (toyBoxBtn) {
+      toyBoxBtn.addEventListener('click', (e) => { e.preventDefault(); unlockAudio(); openToyBox(); });
+    }
+    if (toyBoxBackdrop) toyBoxBackdrop.addEventListener('click', closeToyBox);
+    if (toyBoxClose) toyBoxClose.addEventListener('click', (e) => { e.preventDefault(); closeToyBox(); });
+    if (toyBoxPrev) toyBoxPrev.addEventListener('click', (e) => { e.preventDefault(); state.toyBoxPage = Math.max(0, state.toyBoxPage - 1); renderToyBox(); });
+    if (toyBoxNext) toyBoxNext.addEventListener('click', (e) => { e.preventDefault(); state.toyBoxPage += 1; renderToyBox(); });
+
     overlayBackdrop.addEventListener('click', closeOrnament);
     overlayClose.addEventListener('click', (e) => { e.preventDefault(); closeOrnament(); });
     giftBackdrop.addEventListener('click', closeGift);
     giftClose.addEventListener('click', (e) => { e.preventDefault(); closeGift(); });
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { closeOrnament(); closeGift(); }
+      if (e.key === 'Escape') { closeOrnament(); closeGift(); closeToyBox(); }
     });
 
     // keep placed ornaments and pile layout in sync on resize/orientation changes

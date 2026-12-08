@@ -134,8 +134,12 @@
     return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
   }
 
+  function isPreviewAll() {
+    try { return new URLSearchParams(location.search).get('allToys') === '1'; } catch { return false; }
+  }
+
   function isUnlocked(reveal) {
-    return state.now >= reveal;
+    return isPreviewAll() || state.now >= reveal;
   }
 
   function parseCaptions(text) {
@@ -532,10 +536,7 @@
     // Show toys only starting from the current day onward (do not show toys for previous days).
     // One toy per day, random order/no repeats.
     // Preview helper: ?allToys=1 shows all toys for testing.
-    try {
-      const params = new URLSearchParams(location.search);
-      if (params.get('allToys') === '1') return true;
-    } catch {}
+    if (isPreviewAll()) return true;
     const off = currentDayOffset();
     if (off < 0) return false;
     // If the advent window is fully in the past (e.g. test year), show all toys for preview/testing.

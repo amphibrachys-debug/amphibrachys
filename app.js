@@ -20,7 +20,18 @@
     muted: 'loveadvent.muted.v1',
     garland: 'loveadvent.garland.v1',
     sparkles: 'loveadvent.sparkles.v1',
+    toys: 'loveadvent.toys.v1',
   };
+
+  // Extra decorative toys (random order, no repeats). Files live in web/toys/.
+  // Distributed roughly evenly across Dec 1..Dec 31 (some days may get an extra toy).
+  const TOY_FILES = [
+    'toy1.png','toy2.png','toy3.png','toy4.png','toy5.png','toy6.png',
+    'toy7.png','toy8.png','toy9.png','toy10.png','toy11.png','toy12.png',
+    'toy13.png','toy14.png','toy15.png','toy16.png','toy17.png','toy18.png',
+    'toy19.png','toy20.png','toy21.png','toy22.png','toy23.png','toy24.png',
+    'toy25.png','toy26.png','toy27.png','toy28.png'
+  ];
 
   // ===== State =====
   const state = {
@@ -28,6 +39,7 @@
     mediaByDay: {},
     music: { bg: null, ornament: {}, gift: null },
     ornaments: [],
+    toys: [],
     placed: new Set(),
     selected: null, // {type:'ornament'|'gift', item}
     slideIndex: 0,
@@ -85,6 +97,17 @@
     const d = new Date(base.getTime());
     d.setDate(d.getDate() + dayOffset);
     return d;
+  }
+
+  function startOfDay(d) {
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
+  }
+
+  function currentDayOffset() {
+    // Calendar day offset relative to Dec 1 of startYear (local). Used for "current day onward" toy gating.
+    const start = startOfDay(makeDate(CONFIG.startYear, CONFIG.startMonth, CONFIG.startDay, 0, 0, 0));
+    const today = startOfDay(state.now);
+    return Math.round((today - start) / 86400000);
   }
 
   function giftsRevealDate() {
@@ -222,10 +245,81 @@
     return base.map(o => ({
       ...o,
       isStar: !!o.isStar,
+      kind: 'ornament',
       revealDate: revealDate(o.dayOffset),
       mediaDay: o.dayOffset + 1,
       caption: o.isStar ? (captionFor(100) || '') : (captionFor(o.dayOffset + 1) || ''),
     }));
+  }
+
+  function hashString(str) {
+    // FNV-1a 32-bit
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function mulberry32(seed) {
+    let t = seed >>> 0;
+    return function() {
+      t += 0x6D2B79F5;
+      let r = Math.imul(t ^ (t >>> 15), 1 | t);
+      r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function shuffledToys() {
+    // Deterministic random order (stable across reloads) with no repeats.
+    const arr = TOY_FILES.slice();
+    const rand = mulberry32(hashString(`toys|${CONFIG.startYear}|${CONFIG.startMonth}|${CONFIG.startDay}`));
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function buildToys() {
+    const files = shuffledToys(); // random order, no repeats
+    const toys = [];
+    // Distribute all toys across Dec 1..Dec 31 (dayOffset 0..30), roughly evenly and randomly.
+    // Some random days get +1 toy when there are more toys than days.
+    const totalDays = CONFIG.ornamentDays + 1; // include Dec 31 (star day)
+    const base = Math.floor(files.length / totalDays);
+    const extra = files.length % totalDays;
+
+    const dayOffsets = Array.from({ length: totalDays }, (_, i) => i);
+    const randDays = mulberry32(hashString(`toys-days|${CONFIG.startYear}|${CONFIG.startMonth}|${CONFIG.startDay}`));
+    for (let i = dayOffsets.length - 1; i > 0; i--) {
+      const j = Math.floor(randDays() * (i + 1));
+      [dayOffsets[i], dayOffsets[j]] = [dayOffsets[j], dayOffsets[i]];
+    }
+    const extraDays = new Set(dayOffsets.slice(0, extra));
+
+    let idx = 0;
+    for (let dayOffset = 0; dayOffset < totalDays; dayOffset++) {
+      const count = base + (extraDays.has(dayOffset) ? 1 : 0);
+      for (let k = 0; k < count; k++) {
+        const file = files[idx++];
+        if (!file) break;
+        toys.push({
+          id: k === 0 ? `toy-${dayOffset + 1}` : `toy-${dayOffset + 1}-${k + 1}`,
+          kind: 'toy',
+          dayOffset,
+          mediaDay: dayOffset + 1,
+          revealDate: revealDate(dayOffset),
+          file,
+          url: `toys/${encodeURIComponent(file)}`,
+          x: 0.5,
+          y: 0.5,
+        });
+      }
+    }
+    return toys;
   }
 
   function loadState() {
@@ -236,6 +330,19 @@
       const p = pos[String(o.id)];
       if (p && typeof p.x === 'number' && typeof p.y === 'number') {
         o.x = p.x; o.y = p.y;
+      }
+    }
+    // Toys: stored separately (positions + placed/hidden state). Default is visible in pile for current day onward.
+    const toyState = loadJSON(STORAGE_KEYS.toys, {});
+    if (toyState && typeof toyState === 'object') {
+      const tpos = (toyState.pos && typeof toyState.pos === 'object') ? toyState.pos : {};
+      const hidden = new Set(Array.isArray(toyState.hidden) ? toyState.hidden : []);
+      const placed = new Set(Array.isArray(toyState.placed) ? toyState.placed : []);
+      for (const t of state.toys) {
+        const p = tpos[String(t.id)];
+        if (p && typeof p.x === 'number' && typeof p.y === 'number') { t.x = p.x; t.y = p.y; }
+        t.hidden = hidden.has(String(t.id));
+        t.placedOnTree = placed.has(String(t.id));
       }
     }
     state.muted = !!loadJSON(STORAGE_KEYS.muted, false);
@@ -260,6 +367,17 @@
   function saveMuted() { saveJSON(STORAGE_KEYS.muted, state.muted); }
   function saveGarland() { saveJSON(STORAGE_KEYS.garland, state.garland); }
   function saveSparkles() { saveJSON(STORAGE_KEYS.sparkles, state.sparklesEnabled); }
+  function saveToys() {
+    const pos = {};
+    const hidden = [];
+    const placed = [];
+    for (const t of state.toys) {
+      pos[String(t.id)] = { x: t.x, y: t.y };
+      if (t.hidden) hidden.push(String(t.id));
+      if (t.placedOnTree) placed.push(String(t.id));
+    }
+    saveJSON(STORAGE_KEYS.toys, { pos, hidden, placed });
+  }
 
   // ===== Rendering =====
   function getTreeImageRect() {
@@ -308,6 +426,34 @@
   function unplacedOrnaments() { return unlockedOrnaments().filter(o => !isPlaced(o.id)); }
   function placedOrnaments() { return unlockedOrnaments().filter(o => isPlaced(o.id)); }
 
+  function isToyVisible(t) {
+    // Show toys only starting from the current day onward (do not show toys for previous days).
+    // One toy per day, random order/no repeats.
+    // Preview helper: ?allToys=1 shows all toys for testing.
+    try {
+      const params = new URLSearchParams(location.search);
+      if (params.get('allToys') === '1') return true;
+    } catch {}
+    const off = currentDayOffset();
+    if (off < 0) return false;
+    // If the advent window is fully in the past (e.g. test year), show all toys for preview/testing.
+    if (off >= CONFIG.ornamentDays) return true;
+    // During the advent window: show only the current day's toy (no previous days; future days appear when current).
+    return t.dayOffset === off;
+  }
+  function visibleToys() { return state.toys.filter(isToyVisible); }
+  function placedToys() { return visibleToys().filter(t => !!t.placedOnTree && !t.hidden); }
+  function pileToys() { return visibleToys().filter(t => !t.placedOnTree && !t.hidden); }
+
+  function allPileItems() {
+    // Ornaments that are unlocked and not placed + visible toys not placed/hidden.
+    const ornaments = state.ornaments
+      .filter(o => !isPlaced(o.id) && isUnlocked(o.revealDate))
+      .map(o => ({ kind: 'ornament', sort: o.dayOffset, item: o }));
+    const toys = pileToys().map(t => ({ kind: 'toy', sort: t.dayOffset + 0.5, item: t }));
+    return ornaments.concat(toys).sort((a,b) => (a.sort - b.sort) || String(a.item.id).localeCompare(String(b.item.id)));
+  }
+
   function ornamentTilt(id) {
     // Stable small random-looking tilt per ornament (-10..10 deg).
     const x = Math.sin(id * 127.1) * 43758.5453;
@@ -319,13 +465,52 @@
     const el = document.createElement(opts.inPile ? 'button' : 'div');
     el.className = `ornament ${o.isStar ? 'star' : ''} ${opts.inPile ? 'in-pile' : 'placed'}`;
     el.dataset.id = String(o.id);
+    el.dataset.kind = 'ornament';
     el.dataset.star = o.isStar ? '1' : '0';
     if (opts.inPile) el.type = 'button';
     if (!o.isStar) el.style.setProperty('--tilt', ornamentTilt(o.id) + 'deg');
 
     if (o.isStar) {
+      // Soft shimmering aura around the whole star (all edges)
+      const aura = document.createElement('div');
+      aura.className = 'star-aura';
+      el.appendChild(aura);
+
       const star = document.createElement('div');
       star.className = 'star-shape';
+
+      const unlocked = isUnlocked(o.revealDate);
+      const items = state.mediaByDay[o.mediaDay] || [];
+      const thumb = items[0];
+      // Do not reveal photos/videos for unopened items.
+      if (thumb && unlocked) {
+        if (thumb.kind === 'image') {
+          const img = document.createElement('img');
+          img.className = 'star-media';
+          img.alt = '';
+          img.loading = 'lazy';
+          img.decoding = 'async';
+          img.src = thumb.url;
+          star.appendChild(img);
+        } else {
+          const vid = document.createElement('video');
+          vid.className = 'star-media star-media-video';
+          vid.muted = true;
+          vid.defaultMuted = true;
+          vid.playsInline = true;
+          vid.preload = 'metadata';
+          vid.src = thumb.url + '#t=0.1';
+          star.appendChild(vid);
+          const badge = document.createElement('div');
+          badge.className = 'star-play-badge';
+          badge.textContent = '▶';
+          star.appendChild(badge);
+        }
+      }
+
+      const shine = document.createElement('div');
+      shine.className = 'star-shine';
+      star.appendChild(shine);
       el.appendChild(star);
     } else {
       const cap = document.createElement('div');
@@ -382,8 +567,43 @@
       e.preventDefault();
       handleOrnamentTap(o);
     });
-    attachPointerDrag(el, o, { fromPile: !!opts.inPile });
+    attachPointerDrag(el, o, { fromPile: !!opts.inPile, kind: 'ornament' });
 
+    return el;
+  }
+
+  function toyTilt(id) {
+    const n = Number(String(id).replace(/\D/g,'')) || 1;
+    const x = Math.sin(n * 91.7) * 43758.5453;
+    const frac = x - Math.floor(x);
+    return (frac * 16 - 8).toFixed(2);
+  }
+
+  function makeToyEl(t, opts = {}) {
+    const el = document.createElement(opts.inPile ? 'button' : 'div');
+    el.className = `ornament toy ${opts.inPile ? 'in-pile' : 'placed'}`;
+    el.dataset.id = String(t.id);
+    el.dataset.kind = 'toy';
+    if (opts.inPile) el.type = 'button';
+    el.style.setProperty('--tilt', toyTilt(t.id) + 'deg');
+
+    const img = document.createElement('img');
+    img.className = 'toy-img';
+    img.src = t.url;
+    img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.draggable = false;
+    el.appendChild(img);
+
+    // Tap opens preview (same overlay as photos). Drag works via pointer handlers.
+    el.addEventListener('click', (e) => {
+      if (el.dataset.dragging === '1') return;
+      if (Date.now() - lastDragEndAt < 450) return;
+      e.preventDefault();
+      openToy(t);
+    });
+    attachPointerDrag(el, t, { fromPile: !!opts.inPile, kind: 'toy' });
     return el;
   }
 
@@ -417,11 +637,17 @@
       positionPlacedElement(el, o);
       placedLayer.appendChild(el);
     }
+    for (const t of placedToys()) {
+      const el = makeToyEl(t, { inPile: false });
+      positionPlacedElement(el, t);
+      placedLayer.appendChild(el);
+    }
   }
 
   function pileSlot(index, total, pileWidth, pileHeight) {
     // Only currently draggable items are shown; keep them in a compact cluster near the bottom.
-    const maxCols = Math.max(1, Math.floor((pileWidth - 16) / 46));
+    const slotSize = 56; // fits 57px toys (1.5x) and ornaments
+    const maxCols = Math.max(1, Math.floor((pileWidth - 16) / slotSize));
     const cols = Math.max(1, Math.min(total, maxCols));
     const rows = Math.ceil(total / cols);
     const col = index % cols;
@@ -429,26 +655,26 @@
     const xPad = 24;
     const usableW = Math.max(40, pileWidth - xPad * 2);
     const x = cols === 1 ? pileWidth / 2 : xPad + (col * usableW / (cols - 1));
-    const rowH = 46;
-    const bottomY = pileHeight - 24;
+    const rowH = slotSize;
+    const bottomY = pileHeight - 28;
     const y = bottomY - ((rows - 1 - row) * rowH);
     return { x, y };
   }
 
   function renderPile() {
     pile.innerHTML = '';
-    // Only unplaced items that can be dragged now (unlocked).
-    const items = state.ornaments
-      .filter(o => !isPlaced(o.id) && isUnlocked(o.revealDate))
-      .sort((a, b) => a.dayOffset - b.dayOffset);
+    // Only unplaced items that can be dragged now (unlocked) + today's-onward toys.
+    const items = allPileItems();
 
     const pileRect = pile.getBoundingClientRect();
     const pileWidth = pileRect.width || pile.clientWidth || 260;
     const pileHeight = pileRect.height || pile.clientHeight || 120;
 
-    items.forEach((o, i) => {
+    items.forEach((entry, i) => {
       const slot = pileSlot(i, items.length, pileWidth, pileHeight);
-      const el = makeOrnamentEl(o, { inPile: true });
+      const el = entry.kind === 'toy'
+        ? makeToyEl(entry.item, { inPile: true })
+        : makeOrnamentEl(entry.item, { inPile: true });
       el.style.left = slot.x + 'px';
       el.style.top = slot.y + 'px';
       el.style.zIndex = String(1000 - i);
@@ -498,10 +724,10 @@
     window.removeEventListener('pointercancel', onDragEnd, true);
   }
 
-  function startDrag(e, el, ornament, fromPile) {
+  function startDrag(e, el, item, fromPile, kind) {
     if (activeDrag) return;
     activeDrag = {
-      el, ornament, fromPile,
+      el, item, kind, fromPile,
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
@@ -524,13 +750,13 @@
     if (!d.dragging) {
       if (Math.hypot(dx, dy) < 5) return;
       d.dragging = true;
-      state.draggingId = d.ornament.id;
+      state.draggingId = d.item.id;
       d.el.dataset.dragging = '1';
       d.el.classList.add('dragging');
       const r = d.el.getBoundingClientRect();
       d.offsetX = e.clientX - (r.left + r.width / 2);
       d.offsetY = e.clientY - (r.top + r.height / 2);
-      // Float the ball above everything while dragging.
+      // Float the item above everything while dragging.
       d.el.style.width = r.width + 'px';
       d.el.style.height = r.height + 'px';
       d.el.style.position = 'fixed';
@@ -556,7 +782,8 @@
       // Set lastDragEndAt so the follow-up synthetic click doesn't double-open.
       if (e.type !== 'pointercancel') {
         lastDragEndAt = Date.now();
-        handleOrnamentTap(d.ornament);
+        if (d.kind === 'ornament') handleOrnamentTap(d.item);
+        else if (d.kind === 'toy') openToy(d.item);
       }
       return;
     }
@@ -576,17 +803,29 @@
         y >= treeR.top - pad && y <= treeR.bottom + pad;
 
       if (overTree) {
-        // Save by ball center (where the user sees it while dragging).
+        // Save by item center (where the user sees it while dragging).
         const centerX = x - d.offsetX;
         const centerY = y - d.offsetY;
-        d.ornament.x = clamp((centerX - treeR.left) / treeR.width, 0.08, 0.92);
-        d.ornament.y = clamp((centerY - treeR.top) / treeR.height, 0.08, 0.94);
-        setPlaced(d.ornament.id, true);
-        savePositions();
-      } else if (!d.fromPile) {
-        // dragged off the tree -> back to the pile
-        setPlaced(d.ornament.id, false);
-        savePositions();
+        d.item.x = clamp((centerX - treeR.left) / treeR.width, 0.08, 0.92);
+        d.item.y = clamp((centerY - treeR.top) / treeR.height, 0.08, 0.94);
+        if (d.kind === 'toy') {
+          d.item.placedOnTree = true;
+          d.item.hidden = false;
+          saveToys();
+        } else {
+          setPlaced(d.item.id, true);
+          savePositions();
+        }
+      } else {
+        // Dropped outside the tree: return to pile.
+        if (d.kind === 'toy') {
+          d.item.placedOnTree = false;
+          d.item.hidden = false;
+          saveToys();
+        } else if (!d.fromPile) {
+          setPlaced(d.item.id, false);
+          savePositions();
+        }
       }
     }
 
@@ -605,12 +844,12 @@
     renderAll();
   }
 
-  function attachPointerDrag(el, ornament, { fromPile }) {
+  function attachPointerDrag(el, item, { fromPile, kind }) {
     el.addEventListener('pointerdown', (e) => {
-      if (!isUnlocked(ornament.revealDate)) return;
+      if (kind === 'ornament' && !isUnlocked(item.revealDate)) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (activeDrag) return; // only one drag at a time
-      startDrag(e, el, ornament, fromPile);
+      startDrag(e, el, item, fromPile, kind);
     });
   }
 
@@ -632,6 +871,7 @@
     state.selected = { type: 'ornament', item: o };
     state.slideIndex = 0;
     overlayCaption.innerHTML = `<span class="festive">${escapeHtml(o.caption || '')}</span>`;
+    overlay.classList.remove('toy-preview');
     overlay.classList.add('show');
     overlay.setAttribute('aria-hidden', 'false');
     renderSlide();
@@ -640,7 +880,7 @@
 
   function closeOrnament() {
     if (!overlay.classList.contains('show')) return;
-    overlay.classList.remove('show');
+    overlay.classList.remove('show', 'toy-preview');
     overlay.setAttribute('aria-hidden', 'true');
     clearSlideMedia();
     state.selected = null;
@@ -663,9 +903,24 @@
     stopEffectAndResumeBg();
   }
 
+  function openToy(t) {
+    state.selected = { type: 'toy', item: t };
+    state.slideIndex = 0;
+    overlayCaption.innerHTML = '';
+    overlay.classList.add('show', 'toy-preview');
+    overlay.setAttribute('aria-hidden', 'false');
+    renderSlide();
+  }
+
   function currentMediaItems() {
-    if (!state.selected || state.selected.type !== 'ornament') return [];
-    return state.mediaByDay[state.selected.item.mediaDay] || [];
+    if (!state.selected) return [];
+    if (state.selected.type === 'ornament') {
+      return state.mediaByDay[state.selected.item.mediaDay] || [];
+    }
+    if (state.selected.type === 'toy') {
+      return [{ kind: 'image', url: state.selected.item.url, file: state.selected.item.file }];
+    }
+    return [];
   }
 
   function renderSlide() {
@@ -1271,11 +1526,15 @@
 
     // build ornaments
     state.ornaments = defaultOrnaments();
+    state.toys = buildToys();
     loadState();
     // refresh captions on ornaments (in case loaded after defaults)
     for (const o of state.ornaments) {
       o.caption = o.isStar ? (captionFor(100) || '') : (captionFor(o.dayOffset + 1) || '');
       o.revealDate = revealDate(o.dayOffset); // keep in sync with config
+    }
+    for (const t of state.toys) {
+      t.revealDate = revealDate(t.dayOffset);
     }
 
     renderLights();

@@ -25,7 +25,7 @@
   };
 
   // Extra decorative toys (random order, no repeats). Files live in web/toys/.
-  // Distributed roughly evenly across Dec 1..Dec 31 (some days may get an extra toy).
+  // Distributed roughly evenly from Dec 8 through Dec 31 (some days may get an extra toy).
   const TOY_FILES = [
     'toy1.png','toy2.png','toy3.png','toy4.png','toy5.png','toy6.png',
     'toy7.png','toy8.png','toy9.png','toy10.png','toy11.png','toy12.png',
@@ -305,14 +305,16 @@
   function buildToys() {
     const files = shuffledToys(); // random order, no repeats
     const toys = [];
-    // Distribute all toys across Dec 1..Dec 31 (dayOffset 0..30), roughly evenly and randomly.
-    // Some random days get +1 toy when there are more toys than days.
-    const totalDays = CONFIG.ornamentDays + 1; // include Dec 31 (star day)
+    // Distribute all toys from Dec 8 (dayOffset 7, "yesterday" at the time of request) through Dec 31.
+    // This makes some days have 2 toys. Ornaments/star remain on their original schedule.
+    const toyStartDayOffset = 7; // Dec 8
+    const toyEndDayOffset = CONFIG.ornamentDays; // Dec 31 (inclusive)
+    const totalDays = toyEndDayOffset - toyStartDayOffset + 1;
     const base = Math.floor(files.length / totalDays);
     const extra = files.length % totalDays;
 
-    const dayOffsets = Array.from({ length: totalDays }, (_, i) => i);
-    const randDays = mulberry32(hashString(`toys-days|${CONFIG.startYear}|${CONFIG.startMonth}|${CONFIG.startDay}`));
+    const dayOffsets = Array.from({ length: totalDays }, (_, i) => toyStartDayOffset + i);
+    const randDays = mulberry32(hashString(`toys-days-v2|${CONFIG.startYear}|${CONFIG.startMonth}|${CONFIG.startDay}|${toyStartDayOffset}`));
     for (let i = dayOffsets.length - 1; i > 0; i--) {
       const j = Math.floor(randDays() * (i + 1));
       [dayOffsets[i], dayOffsets[j]] = [dayOffsets[j], dayOffsets[i]];
@@ -320,7 +322,7 @@
     const extraDays = new Set(dayOffsets.slice(0, extra));
 
     let idx = 0;
-    for (let dayOffset = 0; dayOffset < totalDays; dayOffset++) {
+    for (let dayOffset = toyStartDayOffset; dayOffset <= toyEndDayOffset; dayOffset++) {
       const count = base + (extraDays.has(dayOffset) ? 1 : 0);
       for (let k = 0; k < count; k++) {
         const file = files[idx++];
@@ -769,9 +771,9 @@
     if (toyBoxBtn && pileRect) {
       const boxR = toyBoxBtn.getBoundingClientRect();
       const overlap = (pileRect.left + pileWidth) - (boxR.left - 10);
-      if (overlap > 0) avoidRight = overlap;
+      if (overlap > 0) avoidRight = overlap + 28; // extra safety margin
     } else {
-      avoidRight = Math.max(96, Math.min(170, pileWidth * 0.32));
+      avoidRight = Math.max(110, Math.min(180, pileWidth * 0.36));
     }
     const usableMaxX = Math.max(minX, maxX - avoidRight);
     const usableW = Math.max(40, usableMaxX - minX);
@@ -787,53 +789,42 @@
     return { x, y };
   }
 
-  function autoReturnPileItemsHiddenByBox(items) {
+
+  function overlapsRect(a, b, margin = 0) {
+    return !(
+      a.right < b.left - margin ||
+      a.left > b.right + margin ||
+      a.bottom < b.top - margin ||
+      a.top > b.bottom + margin
+    );
+  }
+
+  function sweepPileItemsUnderBox() {
     if (!toyBoxBtn || !pile) return false;
     const boxR = toyBoxBtn.getBoundingClientRect();
     if (!boxR.width || !boxR.height) return false;
-
-    const pileRect = pile.getBoundingClientRect();
-    const pileWidth = pileRect.width || pile.clientWidth || 260;
-    const pileHeight = pileRect.height || pile.clientHeight || 120;
     let changed = false;
-
-    items.forEach((entry, i) => {
-      const slot = pileSlot(i, items.length, pileWidth, pileHeight, pileRect);
-      const centerX = pileRect.left + slot.x;
-      const centerY = pileRect.top + slot.y;
-      const size = entry.kind === 'toy' ? 57 : (entry.item && entry.item.isStar ? 58 : 38);
-      const half = size / 2;
-      const overlapsBox = !(
-        centerX + half < boxR.left - 4 ||
-        centerX - half > boxR.right + 4 ||
-        centerY + half < boxR.top - 4 ||
-        centerY - half > boxR.bottom + 4
-      );
-      if (!overlapsBox) return;
-
-      if (entry.kind === 'toy') {
-        const t = entry.item;
-        if (!t.inBox) {
-          t.placedOnTree = false;
-          t.inBox = true;
-          t.hidden = false;
-          changed = true;
+    const children = Array.from(pile.children);
+    for (const el of children) {
+      const id = el.dataset.id;
+      const kind = el.dataset.kind;
+      if (!id || !kind) continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      if (!overlapsRect(r, boxR, 8)) continue;
+      if (kind === 'toy') {
+        const t = state.toys.find(x => String(x.id) === String(id));
+        if (t && !t.placedOnTree && !t.inBox) {
+          t.placedOnTree = false; t.inBox = true; t.hidden = false; changed = true;
         }
       } else {
-        const o = entry.item;
-        if (!o.inBox && !o.placedOnTree) {
-          o.placedOnTree = false;
-          o.inBox = true;
-          state.placed.delete(String(o.id));
-          changed = true;
+        const o = state.ornaments.find(x => String(x.id) === String(id));
+        if (o && !o.placedOnTree && !o.inBox) {
+          o.placedOnTree = false; o.inBox = true; state.placed.delete(String(o.id)); changed = true;
         }
       }
-    });
-
-    if (changed) {
-      saveToys();
-      savePlaced();
     }
+    if (changed) { saveToys(); savePlaced(); }
     return changed;
   }
 
@@ -843,18 +834,74 @@
     // Toys now live in the toy box and appear on the left only after being taken out.
     let items = allPileItems();
 
-    // Safety net: if any pile item would end up under the toy box (e.g. iPhone layout overlap),
-    // auto-return it to the box so it never becomes unreachable.
-    if (autoReturnPileItemsHiddenByBox(items)) {
-      items = allPileItems();
-    }
-
     const pileRect = pile.getBoundingClientRect();
     const pileWidth = pileRect.width || pile.clientWidth || 260;
     const pileHeight = pileRect.height || pile.clientHeight || 120;
 
+    // Safety net: if any pile item would end up under the toy box (e.g. iPhone layout overlap),
+    // auto-return it to the box so it never becomes unreachable.
+    const boxR = toyBoxBtn ? toyBoxBtn.getBoundingClientRect() : null;
+    let changed = false;
+    const kept = [];
     items.forEach((entry, i) => {
       const slot = pileSlot(i, items.length, pileWidth, pileHeight, pileRect);
+      entry._slot = slot;
+      if (boxR && boxR.width && boxR.height) {
+        const centerX = pileRect.left + slot.x;
+        const centerY = pileRect.top + slot.y;
+        const size = entry.kind === 'toy' ? 57 : (entry.item && entry.item.isStar ? 58 : 38);
+        const half = size / 2;
+        const margin = 12;
+        const overlapsBox = !(
+          centerX + half < boxR.left - margin ||
+          centerX - half > boxR.right + margin ||
+          centerY + half < boxR.top - margin ||
+          centerY - half > boxR.bottom + margin
+        );
+        if (overlapsBox) {
+          if (entry.kind === 'toy') {
+            const t = entry.item;
+            t.placedOnTree = false; t.inBox = true; t.hidden = false;
+          } else {
+            const o = entry.item;
+            o.placedOnTree = false; o.inBox = true; state.placed.delete(String(o.id));
+          }
+          changed = true;
+          return;
+        }
+      }
+      kept.push(entry);
+    });
+
+    if (changed) {
+      saveToys();
+      savePlaced();
+      // Recompute layout for remaining items so they compact into safe space.
+      items = allPileItems();
+      pile.innerHTML = '';
+      items.forEach((entry, i) => {
+        const slot = pileSlot(i, items.length, pileWidth, pileHeight, pileRect);
+        const el = entry.kind === 'toy'
+          ? makeToyEl(entry.item, { inPile: true })
+          : makeOrnamentEl(entry.item, { inPile: true });
+        el.style.left = slot.x + 'px';
+        el.style.top = slot.y + 'px';
+        el.style.zIndex = String(1000 - i);
+        pile.appendChild(el);
+      });
+      if (toyBoxOverlay && toyBoxOverlay.classList.contains('show')) renderToyBox();
+      if (!renderPile._sweeping) {
+        renderPile._sweeping = true;
+        requestAnimationFrame(() => {
+          renderPile._sweeping = false;
+          if (sweepPileItemsUnderBox()) renderAll();
+        });
+      }
+      return;
+    }
+
+    kept.forEach((entry, i) => {
+      const slot = entry._slot || pileSlot(i, kept.length, pileWidth, pileHeight, pileRect);
       const el = entry.kind === 'toy'
         ? makeToyEl(entry.item, { inPile: true })
         : makeOrnamentEl(entry.item, { inPile: true });
@@ -863,6 +910,15 @@
       el.style.zIndex = String(1000 - i);
       pile.appendChild(el);
     });
+
+    // Final DOM-rect sweep (handles iOS layout shifts/font settling).
+    if (!renderPile._sweeping) {
+      renderPile._sweeping = true;
+      requestAnimationFrame(() => {
+        renderPile._sweeping = false;
+        if (sweepPileItemsUnderBox()) renderAll();
+      });
+    }
   }
 
   function renderAll() {
@@ -1946,8 +2002,10 @@
     syncGiftLock();
     startSnow();
     // extra layout passes (image/fonts/layout settle)
-    requestAnimationFrame(() => { layoutTreeDecor(); renderPlaced(); });
-    setTimeout(() => { layoutTreeDecor(); renderPlaced(); }, 150);
+    requestAnimationFrame(() => { layoutTreeDecor(); renderAll(); });
+    setTimeout(() => { layoutTreeDecor(); renderAll(); }, 150);
+    setTimeout(() => { layoutTreeDecor(); renderAll(); }, 600);
+    setTimeout(() => { layoutTreeDecor(); renderAll(); }, 1500);
 
     // update unlock state periodically (in case page stays open across reveal time)
     setInterval(() => {

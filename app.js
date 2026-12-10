@@ -535,16 +535,15 @@
   }
 
   function isToyVisible(t) {
-    // Show toys only starting from the current day onward (do not show toys for previous days).
-    // One toy per day, random order/no repeats.
+    // Toys appear from their assigned reveal day onward and remain available after that.
+    // (Distribution starts from Dec 8; some days may have 2 toys.)
     // Preview helper: ?allToys=1 shows all toys for testing.
     if (isPreviewAll()) return true;
     const off = currentDayOffset();
     if (off < 0) return false;
     // If the advent window is fully in the past (e.g. test year), show all toys for preview/testing.
     if (off >= CONFIG.ornamentDays) return true;
-    // During the advent window: show only the current day's toy (no previous days; future days appear when current).
-    return t.dayOffset === off;
+    return t.dayOffset <= off;
   }
   function visibleToys() { return state.toys.filter(isToyVisible); }
   function boxToys() {
